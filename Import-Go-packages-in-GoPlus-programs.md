@@ -9,7 +9,7 @@ cd $GoPlusRoot
 qexp <goPkgPathToImport>
 cd lib/default.go
 vim lib/default.go
-# add <goPkgPathToImport> and save
+# add github.com/goplus/gop/lib/<goPkgPathToImport> and save
 go install -v ./...
 ```
 
