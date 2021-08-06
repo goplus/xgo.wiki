@@ -1,3 +1,5 @@
+All features of the Go language are supported.
+
 ### Variable & operator
 
 ```go
