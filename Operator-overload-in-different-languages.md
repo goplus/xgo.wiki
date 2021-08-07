@@ -6,6 +6,9 @@ public:
   static Foo operator+(Foo a, Foo b) {
     ...
   }
+  static Foo operator-(Foo a) {
+    ...
+  }
 }
 ```
 
@@ -16,6 +19,9 @@ public class Foo {
   public static Foo operator+(Foo a, Foo b) {
     ...
   }
+  public static Foo operator-(Foo a) {
+    ...
+  }
 }
 ```
 
@@ -24,6 +30,9 @@ public class Foo {
 ```kotlin
 class Foo {
   operator fun plus(other Foo): Foo {
+    ...
+  }
+  operator fun unaryMinus(): Foo {
     ...
   }
 }
@@ -43,6 +52,10 @@ class Foo:
 type Foo struct {...}
 
 func (a Foo) + (b Foo) Foo {
+  ...
+}
+
+func -(a Foo) Foo {
   ...
 }
 ```
