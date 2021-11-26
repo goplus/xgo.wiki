@@ -1,12 +1,15 @@
 The following are the major Go+ contributors:
 
-- [xushiwei](https://github.com/xushiwei) (x@goplus.org)
-- [visualfc](https://github.com/visualfc) (visualfc@goplus.org)
-- [JessonChan](https://github.com/JessonChan) (chendongpo@goplus.org)
-- [qiukeren](https://github.com/qiukeren) (qiukeren@goplus.org)
-- [jiangz222](https://github.com/jiangz222) (jiangzhi@goplus.org)
-- [wangyi](https://github.com/wangkuiyi) (wangyi@goplus.org)
-- [go-wyvern](https://github.com/go-wyvern) (wuxinyi@goplus.org)
+- [xushiwei](https://github.com/xushiwei)
+- [visualfc](https://github.com/visualfc)
+- [sunqirui](https://github.com/sunqirui1987)
+- [JessonChan](https://github.com/JessonChan)
+- [go-wyvern](https://github.com/go-wyvern)
+- [92hackers](https://github.com/92hackers)
+- [jiangz222](https://github.com/jiangz222)
+- [qiukeren](https://github.com/qiukeren)
+- [damonchen](https://github.com/damonchen)
+- [wangyi](https://github.com/wangkuiyi)
 
 To get all contributors of the Go+ projects, See:
 - [github.com/goplus/gop](https://github.com/goplus/gop/graphs/contributors)
