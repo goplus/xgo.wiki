@@ -6,4 +6,18 @@ Operand =
   CompositeLit | ComprehensionExpr |
   ArrayType | SliceLit |
   StructType | PointerType | InterfaceType | MapType | ChanType
+
+PrimaryExpr = 
+  SelectorExpr | TypeAssertExpr |
+  SliceExpr | IndexExpr |
+  CallExpr | CommandExpr |
+  CompositeLit
+
+SelectorExpr = Operand '.' Ident
+TypeAssertExpr = Operand '.' '(' Type ')'
+SliceExpr = Operand '[' ... ']'
+IndexExpr = Operand '[' ... ']'
+CallExpr = Operand '(' Args ')' 
+CommandExpr = Operand Args
+CompositeLit = Operand '{' Elements '}' 
 ```
