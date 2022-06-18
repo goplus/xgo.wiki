@@ -41,7 +41,6 @@ RangeExpr =
   ?BinaryExpr ':' BinaryExpr ?(':' BinaryExpr)
 
 LambdaExpr =
-  RangeExpr |
   ?(Ident | tupleExpr) "=>" lambdaExprBody
 
 tupleExpr =
@@ -51,4 +50,7 @@ lambdaExprBody =
   '(' Exprs ')' |
   '{' ... '}' |
   Expr
+
+Expr =
+  BinaryExpr | RangeExpr | LambdaExpr
 ```
