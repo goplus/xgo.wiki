@@ -17,7 +17,8 @@ primaryExprSuffix =
   selectorExprSuffix | typeAssertExprSuffix |
   sliceExprSuffix | indexExprSuffix |
   callExprSuffix | commandExprSuffix |
-  compositeLitSuffix
+  compositeLitSuffix |
+  errWrapExprSuffix
 
 selectorExprSuffix = '.' Ident
 typeAssertExprSuffix = '.' '(' Type ')'
@@ -26,6 +27,10 @@ indexExprSuffix = '[' ... ']'
 callExprSuffix = '(' Args ')' 
 commandExprSuffix = Args
 compositeLitSuffix = '{' Elements '}'
+errWrapExprSuffix = '!' | '?'
+
+ErrWrapExpr =
+  PrimaryExpr ?("?:" UnaryExpr)
 
 UnaryExpr =
   ('+' | '-' | '!' | '^' | '&' | "<-") UnaryExpr |
@@ -33,9 +38,6 @@ UnaryExpr =
   ErrWrapExpr
 
 StarExpr = '*' UnaryExpr
-
-ErrWrapExpr =
-  PrimaryExpr ('!' | '?' | "?:" UnaryExpr)
 
 BinaryExpr =
   UnaryExpr BinaryOp BinaryExpr
