@@ -19,5 +19,15 @@ SliceExpr = Operand '[' ... ']'
 IndexExpr = Operand '[' ... ']'
 CallExpr = Operand '(' Args ')' 
 CommandExpr = Operand Args
-CompositeLit = Operand '{' Elements '}' 
+CompositeLit = Operand '{' Elements '}'
+
+UnaryExpr =
+  ('+' | '-' | '!' | '^' | '&' | "<-") UnaryExpr |
+  StarExpr |
+  ErrWrapExpr
+
+StarExpr = '*' UnaryExpr
+
+ErrWrapExpr =
+  PrimaryExpr ('!' | '?' | "?:" UnaryExpr)
 ```
