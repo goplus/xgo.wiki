@@ -11,18 +11,21 @@ ParenExpr =
   '(' Expr ')'
 
 PrimaryExpr = 
-  SelectorExpr | TypeAssertExpr |
-  SliceExpr | IndexExpr |
-  CallExpr | CommandExpr |
-  CompositeLit
+  Operand *primaryExprSuffix
 
-SelectorExpr = Operand '.' Ident
-TypeAssertExpr = Operand '.' '(' Type ')'
-SliceExpr = Operand '[' ... ']'
-IndexExpr = Operand '[' ... ']'
-CallExpr = Operand '(' Args ')' 
-CommandExpr = Operand Args
-CompositeLit = Operand '{' Elements '}'
+primaryExprSuffix =
+  selectorExprSuffix | typeAssertExprSuffix |
+  sliceExprSuffix | indexExprSuffix |
+  callExprSuffix | commandExprSuffix |
+  compositeLitSuffix
+
+selectorExprSuffix = '.' Ident
+typeAssertExprSuffix = '.' '(' Type ')'
+sliceExprSuffix = '[' ... ']'
+indexExprSuffix = '[' ... ']'
+callExprSuffix = '(' Args ')' 
+commandExprSuffix = Args
+compositeLitSuffix = '{' Elements '}'
 
 UnaryExpr =
   ('+' | '-' | '!' | '^' | '&' | "<-") UnaryExpr |
