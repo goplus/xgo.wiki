@@ -30,4 +30,19 @@ StarExpr = '*' UnaryExpr
 
 ErrWrapExpr =
   PrimaryExpr ('!' | '?' | "?:" UnaryExpr)
+
+BinaryExpr =
+  UnaryExpr BinaryOp BinaryExpr
+
+RangeExpr =
+  ?BinaryExpr ':' BinaryExpr ?(':' BinaryExpr)
+
+LambdaExpr =
+  RangeExpr |
+  ?(Ident | tupleExpr) "=>" lambdaExprBody
+
+lambdaExprBody =
+  '(' Exprs ')' |
+  '{' ... '}' |
+  Expr
 ```
