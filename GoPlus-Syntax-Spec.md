@@ -1,11 +1,14 @@
 ```
 Operand =
   Ident | BasicLit |
-  ParenExpr | tupleExpr |
+  ParenExpr |
   FuncType | FuncLit |
   CompositeLit | ComprehensionExpr |
   ArrayType | SliceLit |
   StructType | PointerType | InterfaceType | MapType | ChanType
+
+ParenExpr =
+  '(' Expr ')'
 
 PrimaryExpr = 
   SelectorExpr | TypeAssertExpr |
@@ -40,6 +43,9 @@ RangeExpr =
 LambdaExpr =
   RangeExpr |
   ?(Ident | tupleExpr) "=>" lambdaExprBody
+
+tupleExpr =
+  '(' Idents ')'
 
 lambdaExprBody =
   '(' Exprs ')' |
