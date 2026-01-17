@@ -29,8 +29,13 @@ Tuple types are syntactic sugar for the following structs:
 **Core Principles**:
 - Empty tuple `()` is equivalent to an empty struct
 - Single-element tuples degenerate to the type itself (avoiding nesting)
+  - `(100)` is completely equivalent to `100`
+  - `(T)` and `(name T)` both degenerate to `T`
 - Multi-element tuples map to struct fields named by ordinal numbers
 - **Names in named tuples are only valid during compilation**; the runtime structure still uses ordinal fields
+- **Type shorthand**: Consecutive fields of the same type can be abbreviated, following Go function parameter syntax
+  - `(x int, y int)` can be written as `(x, y int)`
+  - `(a, b, c string, d int)` is equivalent to `(a string, b string, c string, d int)`
 
 ### Compile-Time Semantics of Named Fields
 
@@ -41,6 +46,8 @@ Tuple types are syntactic sugar for the following structs:
 ```go
 // Declaration
 type Point (x int, y int)
+// Can be abbreviated as
+type Point (x, y int)
 
 // Equivalent runtime structure
 type Point struct {
@@ -53,6 +60,35 @@ v.x    ≡ v._0
 v.y    ≡ v._1
 ```
 
+#### Type Shorthand Syntax
+
+Following Go's function parameter syntax, consecutive fields of the same type can share a type declaration:
+
+```go
+// Full form
+type Point3D (x int, y int, z int)
+
+// Abbreviated form (recommended)
+type Point3D (x, y, z int)
+
+// Both are equivalent to
+type Point3D struct {
+    _0 int  // x
+    _1 int  // y
+    _2 int  // z
+}
+
+// Mixed types
+type Person (firstName, lastName string, age int, active bool)
+// Equivalent to
+type Person (firstName string, lastName string, age int, active bool)
+
+// Complex example
+type Record (id int, name, description string, count, total int, valid bool)
+// Expands to
+type Record (id int, name string, description string, count int, total int, valid bool)
+```
+
 #### Compile-Time Transformation Examples
 
 ```go
@@ -60,7 +96,7 @@ v.y    ≡ v._1
 type Result (value int, err error)
 
 func process() Result {
-    return (value: 42, err: nil)  // Compile-time construction
+    return Result{42, nil}  // Positional construction only
 }
 
 result := process()
@@ -95,7 +131,7 @@ println(result._1)
 2. **Named access (compile-time conversion)**:
    ```go
    type Person (name string, age int)
-   p := Person("Alice", 30)
+   p := Person{"Alice", 30}  // Positional construction
    
    // Both access methods are equivalent at compile time
    println(p.name)  // Compiler converts to p._0
@@ -107,8 +143,8 @@ println(result._1)
 
 3. **Mixed access**:
    ```go
-   type Data (x int, y int, z int)
-   d := Data(1, 2, 3)
+   type Data (x, y, z int)  // Using type shorthand
+   d := Data{1, 2, 3}
    
    // Can mix named and ordinal access
    sum := d.x + d._1 + d.z  // Equivalent to d._0 + d._1 + d._2
@@ -154,10 +190,10 @@ type Good (int, string)  // OK
 Two tuple types can be assigned to each other when structurally equivalent, regardless of naming differences:
 
 ```go
-type Point (x int, y int)
-type Coordinate (lng int, lat int)
+type Point (x, y int)      // Using type shorthand
+type Coordinate (lng, lat int)
 
-var p Point = Point(3, 4)
+var p Point = Point{3, 4}
 var c Coordinate = Coordinate(p)  // OK: same structure (int, int)
 
 // At runtime, both are struct{ _0 int; _1 int }
@@ -166,11 +202,33 @@ var c Coordinate = Coordinate(p)  // OK: same structure (int, int)
 However, tuples with different structures are incompatible:
 
 ```go
-type Point2D (x int, y int)
-type Point3D (x int, y int, z int)
+type Point2D (x, y int)
+type Point3D (x, y, z int)
 
-var p2 Point2D = Point2D(1, 2)
+var p2 Point2D = Point2D{1, 2}
 var p3 Point3D = Point3D(p2)  // Compile error: different structure
+```
+
+#### Single-Element Tuple Equivalence
+
+Single-element tuples completely degenerate to their base type:
+
+```go
+type Wrapper (value int)
+
+var w Wrapper = 100       // OK: (value int) ≡ int
+var x int = Wrapper{42}   // OK: can assign back to int
+
+// Parenthesized expressions are just regular expressions
+y := (100)                // y is int, not a tuple
+z := (100 + 200)          // z is int, value 300
+
+// All of these are completely equivalent
+var a int = 42
+var b Wrapper = 42
+var c (int) = 42
+var d (value int) = 42
+// a, b, c, d are all just int at runtime
 ```
 
 ### Type Declarations
@@ -200,20 +258,19 @@ var pairs [](string, int)
 t := (42, "hello", true)
 // Equivalent to: t := struct{...}{_0: 42, _1: "hello", _2: true}
 
-// Named construction (compile-time)
-type Point (x int, y int)
-p := Point(x: 3, y: 4)
-// Compiles to: p := Point{_0: 3, _1: 4}
-
-// Mixed construction (position + named)
-p := Point(3, y: 4)
-// Compiles to: p := Point{_0: 3, _1: 4}
+// Named tuple construction - ONLY positional arguments
+type Point (x, y int)
+p := Point{3, 4}  // Standard struct literal syntax
 
 // Anonymous tuple literal
 pairs := [](string, int){
-    ("a", 1),  // Construction by position
+    ("a", 1),  // Parentheses are optional for clarity
     ("b", 2),
 }
+
+// Note: Named field construction is NOT supported
+// p := Point{x: 3, y: 4}  // This will NOT work
+// Named fields only exist at compile time for access, not construction
 ```
 
 ### Unpacking Syntax
@@ -317,8 +374,8 @@ var tasks chan Task
 
 // Producer
 go func() {
-    tasks <- Task(id: 101, payload: "process data", priority: 1)
-    tasks <- Task(102, "send email", 2)  // Positional arguments
+    tasks <- Task{101, "process data", 1}  // Positional construction
+    tasks <- Task{102, "send email", 2}
 }()
 
 // Consumer - Method 1: Complete receive
@@ -357,12 +414,8 @@ func (c Cache) Get(key string) (interface{}, bool) {
 }
 
 func (c Cache) Set(key string, data interface{}, ttl time.Duration) {
-    // Use named construction to improve readability
-    c[key] = CacheValue(
-        data: data,
-        expiry: time.Now().Add(ttl),
-    )
-    // Compiles to: CacheValue{_0: data, _1: time.Now().Add(ttl)}
+    // Positional construction
+    c[key] = CacheValue{data, time.Now().Add(ttl)}
 }
 
 // Usage example
@@ -385,11 +438,7 @@ var results chan WorkResult
 go func() {
     start := time.Now()
     res, err := doWork()
-    results <- WorkResult(
-        result: res,
-        duration: time.Since(start),
-        err: err,
-    )
+    results <- WorkResult{res, time.Since(start), err}  // Positional
 }()
 
 // Collect results - unpacking receive
@@ -410,7 +459,7 @@ if wr.err != nil {  // Compiles to wr._2
 ### Example 4: Mixing Compile-Time Names with Ordinals
 
 ```go
-type Point3D (x int, y int, z int)
+type Point3D (x, y, z int)  // Using type shorthand
 
 func distance(p Point3D) float64 {
     // Can mix named and ordinal access
@@ -439,15 +488,20 @@ m := map[string](int, string){
 
 ```go
 // Tuples and corresponding structs can be converted to each other
-type Point (x int, y int)
-p := Point(3, 4)
+type Point (x, y int)
+p := Point{3, 4}
 
 s := struct{ _0, _1 int }{_0: 3, _1: 4}
 p2 := Point(s)  // Struct to tuple conversion (structure matching)
 
 // Different names with same structure can convert
-type Coord (lng int, lat int)
+type Coord (lng, lat int)
 c := Coord(p)  // OK: both are (int, int)
+
+// Single-element tuple conversion
+type ID (value int)
+var id ID = 42        // OK: (value int) ≡ int
+var num int = ID{100} // OK: completely equivalent types
 ```
 
 ### Zero Values
@@ -457,10 +511,15 @@ var t (int, string, bool)
 // Zero value: (0, "", false)
 // Equivalent to the corresponding struct's zero value
 
-type Point (x int, y int)
+type Point (x, y int)
 var p Point
 // Zero value: Point{_0: 0, _1: 0}
 println(p.x, p.y)  // Output: 0 0 (compiles to p._0, p._1)
+
+// Single-element tuple
+type Wrapper (value int)
+var w Wrapper
+// Zero value: 0 (since Wrapper ≡ int)
 ```
 
 ### Compiler Implementation Key Points
@@ -539,7 +598,19 @@ var _ fmt.Stringer = Pair{}  // Implements interface
 x := (42)  // Is this a tuple or parenthesized expression?
 ```
 
-**Solution**: Single-element tuples degenerate to the type itself, so `(42)` is just `42`. For tuple semantics, use named form `(value: 42)`.
+**Solution**: Single-element tuples degenerate to the type itself, so `(42)` is just `42`. This is a parenthesized expression, not a tuple.
+
+```go
+// These are all equivalent
+var a int = 42
+var b int = (42)
+var c (int) = 42
+var d (value int) = 42
+
+// All represent the same int value
+```
+
+There is no ambiguity because single-element tuples are completely equivalent to their base type.
 
 ### Issue 2: Nested Tuple Readability
 
@@ -569,6 +640,16 @@ Since names are only valid at compile time, reflection can only see `_0`, `_1`, 
 - Temporary value composition without reflection needs → use tuples
 - Need methods or reflection access to field names → use structs
 - Public APIs → use named structs to improve readability
+
+### Issue 5: Named Field Construction
+
+Some developers may expect to use named field construction like `Point{x: 3, y: 4}`.
+
+**Solution**: 
+- Named fields in tuples are compile-time aliases for documentation and access only
+- Construction must use positional arguments: `Point{3, 4}`
+- This keeps the implementation simple and consistent with the "names are compile-time only" principle
+- If named construction is important, use regular structs instead
 
 ## Alternative Design Comparisons
 
@@ -607,12 +688,24 @@ Don't support named fields, only ordinal access.
    - `v.name0` converts to `v._0` at compile time
    - `v.name1` converts to `v._1` at compile time
    - `v.nameN` converts to `v._N` at compile time
+
+3. **Type Shorthand**: Following Go function parameter syntax, consecutive fields of the same type can be abbreviated:
+   - `(x, y, z int)` is equivalent to `(x int, y int, z int)`
+   - `(a, b string, c, d int)` is equivalent to `(a string, b string, c int, d int)`
    
-3. **Structural Equivalence**: Two tuple types with the same structure can be converted to each other, regardless of naming differences
+4. **Single-Element Equivalence**: `(T)` and `(name T)` both completely degenerate to `T`
+   - `(100)` is just `100`, not a distinct tuple type
+   - No ambiguity with parenthesized expressions
+   
+5. **Construction**: Only positional construction is supported
+   - `Point{3, 4}` is valid
+   - `Point{x: 3, y: 4}` is NOT supported (names are compile-time only)
 
-4. **Reflection Behavior**: Reflection can only see ordinal fields, cannot access compile-time names
+6. **Structural Equivalence**: Two tuple types with the same structure can be converted to each other, regardless of naming differences
 
-5. **Reserved Fields**: `_0`, `_1`, `_2`, ... are reserved ordinal field names and cannot be used as user-defined names
+7. **Reflection Behavior**: Reflection can only see ordinal fields, cannot access compile-time names
+
+8. **Reserved Fields**: `_0`, `_1`, `_2`, ... are reserved ordinal field names and cannot be used as user-defined names
 
 ### Implementation Roadmap
 
