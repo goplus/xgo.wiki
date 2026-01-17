@@ -96,7 +96,9 @@ type Record (id int, name string, description string, count int, total int, vali
 type Result (value int, err error)
 
 func process() Result {
-    return Result{42, nil}  // Positional construction only
+    return Result{42, nil}  // Positional construction
+    // or
+    return Result{value: 42, err: nil}  // Named field construction
 }
 
 result := process()
@@ -111,6 +113,7 @@ type Result struct {
 
 func process() Result {
     return Result{_0: 42, _1: nil}
+    // Both construction styles compile to the same thing
 }
 
 result := process()
@@ -258,9 +261,11 @@ var pairs [](string, int)
 t := (42, "hello", true)
 // Equivalent to: t := struct{...}{_0: 42, _1: "hello", _2: true}
 
-// Named tuple construction - ONLY positional arguments
+// Named tuple construction using standard struct literal syntax
 type Point (x, y int)
-p := Point{3, 4}  // Standard struct literal syntax
+p1 := Point{3, 4}      // Positional
+p2 := Point{x: 3, y: 4} // Named fields (compiles to Point{_0: 3, _1: 4})
+p3 := Point{y: 4, x: 3} // Order doesn't matter with named fields
 
 // Anonymous tuple literal
 pairs := [](string, int){
@@ -268,9 +273,10 @@ pairs := [](string, int){
     ("b", 2),
 }
 
-// Note: Named field construction is NOT supported
-// p := Point{x: 3, y: 4}  // This will NOT work
-// Named fields only exist at compile time for access, not construction
+// Standard Go struct literal syntax works because tuples ARE structs
+type Person (name string, age int)
+alice := Person{name: "Alice", age: 30}  // Compiles to Person{_0: "Alice", _1: 30}
+bob := Person{"Bob", 25}                 // Positional also works
 ```
 
 ### Unpacking Syntax
@@ -372,10 +378,10 @@ quotient, err := divide(10, 2)
 type Task (id int, payload string, priority int)
 var tasks chan Task
 
-// Producer
+// Producer - both construction styles work
 go func() {
-    tasks <- Task{101, "process data", 1}  // Positional construction
-    tasks <- Task{102, "send email", 2}
+    tasks <- Task{101, "process data", 1}  // Positional
+    tasks <- Task{id: 102, payload: "send email", priority: 2}  // Named
 }()
 
 // Consumer - Method 1: Complete receive
@@ -414,8 +420,13 @@ func (c Cache) Get(key string) (interface{}, bool) {
 }
 
 func (c Cache) Set(key string, data interface{}, ttl time.Duration) {
-    // Positional construction
+    // Both construction styles work
     c[key] = CacheValue{data, time.Now().Add(ttl)}
+    // or
+    c[key] = CacheValue{
+        data: data,
+        expiry: time.Now().Add(ttl),
+    }
 }
 
 // Usage example
@@ -434,11 +445,20 @@ if data, ok := cache.Get("user:123"); ok {
 type WorkResult (result int, duration time.Duration, err error)
 var results chan WorkResult
 
-// Worker goroutine
+// Worker goroutine - both construction styles work
 go func() {
     start := time.Now()
     res, err := doWork()
-    results <- WorkResult{res, time.Since(start), err}  // Positional
+    
+    // Positional construction
+    results <- WorkResult{res, time.Since(start), err}
+    
+    // Or named field construction for clarity
+    results <- WorkResult{
+        result: res,
+        duration: time.Since(start),
+        err: err,
+    }
 }()
 
 // Collect results - unpacking receive
@@ -641,15 +661,7 @@ Since names are only valid at compile time, reflection can only see `_0`, `_1`, 
 - Need methods or reflection access to field names → use structs
 - Public APIs → use named structs to improve readability
 
-### Issue 5: Named Field Construction
-
-Some developers may expect to use named field construction like `Point{x: 3, y: 4}`.
-
-**Solution**: 
-- Named fields in tuples are compile-time aliases for documentation and access only
-- Construction must use positional arguments: `Point{3, 4}`
-- This keeps the implementation simple and consistent with the "names are compile-time only" principle
-- If named construction is important, use regular structs instead
+Note: Tuples support standard Go struct literal syntax (both positional and named field construction), so the choice is primarily about semantic intent and reflection requirements.
 
 ## Alternative Design Comparisons
 
@@ -697,9 +709,10 @@ Don't support named fields, only ordinal access.
    - `(100)` is just `100`, not a distinct tuple type
    - No ambiguity with parenthesized expressions
    
-5. **Construction**: Only positional construction is supported
-   - `Point{3, 4}` is valid
-   - `Point{x: 3, y: 4}` is NOT supported (names are compile-time only)
+5. **Construction**: Standard Go struct literal syntax is supported
+   - Both positional: `Point{3, 4}` 
+   - And named fields: `Point{x: 3, y: 4}`
+   - Named field construction compiles to ordinal fields: `Point{_0: 3, _1: 4}`
 
 6. **Structural Equivalence**: Two tuple types with the same structure can be converted to each other, regardless of naming differences
 
