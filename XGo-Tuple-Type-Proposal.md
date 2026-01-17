@@ -19,9 +19,9 @@ Introducing tuples can provide more flexible multi-value handling while maintain
 Tuple types are syntactic sugar for the following structs:
 
 ```go
-()                                      ≡ struct{}
-(T)                                     ≡ T
-(name T)                                ≡ T
+()                                     ≡ struct{}
+(T)                                    ≡ T
+(name T)                               ≡ T
 (T0, T1, ..., TN)                      ≡ struct{ _0 T0; _1 T1; ...; _N TN }
 (name0 T0, name1 T1, ..., nameN TN)    ≡ struct{ _0 T0; _1 T1; ...; _N TN }
 ```
