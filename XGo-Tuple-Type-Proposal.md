@@ -22,8 +22,8 @@ Tuple types are syntactic sugar for the following structs:
 ()                                     ≡ struct{}
 (T)                                    ≡ T
 (name T)                               ≡ T
-(T0, T1, ..., TN)                      ≡ struct{ _0 T0; _1 T1; ...; _N TN }
-(name0 T0, name1 T1, ..., nameN TN)    ≡ struct{ _0 T0; _1 T1; ...; _N TN }
+(T0, T1, ..., TN)                      ≡ struct{ X_0 T0; X_1 T1; ...; X_N TN }
+(name0 T0, name1 T1, ..., nameN TN)    ≡ struct{ X_0 T0; X_1 T1; ...; X_N TN }
 ```
 
 **Core Principles**:
@@ -51,13 +51,13 @@ type Point (x, y int)
 
 // Equivalent runtime structure
 type Point struct {
-    _0 int  // corresponds to x
-    _1 int  // corresponds to y
+    X_0 int  // corresponds to x
+    X_1 int  // corresponds to y
 }
 
 // Compile-time equivalence
-v.x    ≡ v._0
-v.y    ≡ v._1
+v.x    ≡ v.X_0
+v.y    ≡ v.X_1
 ```
 
 #### Type Shorthand Syntax
@@ -73,9 +73,9 @@ type Point3D (x, y, z int)
 
 // Both are equivalent to
 type Point3D struct {
-    _0 int  // x
-    _1 int  // y
-    _2 int  // z
+    X_0 int  // x
+    X_1 int  // y
+    X_2 int  // z
 }
 
 // Mixed types
@@ -102,56 +102,93 @@ func process() Result {
 }
 
 result := process()
-println(result.value)  // Compile-time conversion to result._0
-println(result.err)    // Compile-time conversion to result._1
+println(result.value)  // Compile-time conversion to result.X_0
+println(result.err)    // Compile-time conversion to result.X_1
 
 // Equivalent compiled code
 type Result struct {
-    _0 int    // value
-    _1 error  // err
+    X_0 int    // value
+    X_1 error  // err
 }
 
 func process() Result {
-    return Result{_0: 42, _1: nil}
+    return Result{X_0: 42, X_1: 1}
     // Both construction styles compile to the same thing
 }
 
 result := process()
-println(result._0)
-println(result._1)
+println(result.X_0)
+println(result.X_1)
 ```
+
+### Field Access Syntax
+
+#### Numeric Index Access (Recommended)
+
+XGo provides numeric index syntax for accessing tuple elements. This is the **recommended** way to access tuple fields:
+
+```go
+// Anonymous tuple
+v := (10, "hello", true)
+
+// Numeric index access (recommended)
+a := v.0  // 10, compiles to v.X_0
+b := v.1  // "hello", compiles to v.X_1
+c := v.2  // true, compiles to v.X_2
+```
+
+**Numeric Index Rules**:
+- `v.0` is syntactic sugar for `v.X_0`
+- `v.1` is syntactic sugar for `v.X_1`
+- `v.N` is syntactic sugar for `v.X_N`
+- Numeric indices work for **both anonymous and named tuples**
+- Numeric indices are compile-time only, converted to ordinal field access
 
 #### Access Semantics
 
-1. **Ordinal access (always valid)**:
+1. **Numeric index access (recommended for all tuples)**:
    ```go
+   // Anonymous tuple
    v := (10, "hello", true)
-   a := v._0  // 10
-   b := v._1  // "hello"
-   c := v._2  // true
+   a := v.0  // 10, compiles to v.X_0
+   b := v.1  // "hello", compiles to v.X_1
+   c := v.2  // true, compiles to v.X_2
+   
+   // Named tuple - numeric index still works
+   type Person (name string, age int)
+   p := Person{"Alice", 30}
+   
+   println(p.0)  // "Alice", compiles to p.X_0
+   println(p.1)  // 30, compiles to p.X_1
    ```
 
-2. **Named access (compile-time conversion)**:
+2. **Named access (for named tuples only)**:
    ```go
    type Person (name string, age int)
-   p := Person{"Alice", 30}  // Positional construction
+   p := Person{"Alice", 30}
    
-   // Both access methods are equivalent at compile time
-   println(p.name)  // Compiler converts to p._0
-   println(p._0)    // Direct access
-   
-   println(p.age)   // Compiler converts to p._1
-   println(p._1)    // Direct access
+   println(p.name)  // Compiler converts to p.X_0
+   println(p.age)   // Compiler converts to p.X_1
    ```
 
 3. **Mixed access**:
    ```go
-   type Data (x, y, z int)  // Using type shorthand
+   type Data (x, y, z int)
    d := Data{1, 2, 3}
    
-   // Can mix named and ordinal access
-   sum := d.x + d._1 + d.z  // Equivalent to d._0 + d._1 + d._2
+   // Can mix named and numeric index access
+   sum := d.x + d.1 + d.z  // Equivalent to d.X_0 + d.X_1 + d.X_2
    ```
+
+4. **Ordinal access (always valid but not recommended)**:
+   ```go
+   v := (10, "hello", true)
+   a := v.X_0  // Valid but not recommended
+   b := v.X_1  // Valid but not recommended
+   c := v.X_2  // Valid but not recommended
+   ```
+   
+   **Note**: Direct ordinal field access (`X_0`, `X_1`, etc.) is always valid but **not encouraged**. Use numeric indices (`v.0`, `v.1`) or named fields instead for better readability.
 
 #### Reflection Behavior
 
@@ -164,7 +201,7 @@ p := Point(3, 4)
 t := reflect.TypeOf(p)
 for i := 0; i < t.NumField(); i++ {
     field := t.Field(i)
-    println(field.Name)  // Output: "_0", "_1"
+    println(field.Name)  // Output: "X_0", "X_1"
 }
 
 // Reflection cannot access compile-time names like "x", "y"
@@ -172,14 +209,14 @@ for i := 0; i < t.NumField(); i++ {
 
 #### Handling Name Conflicts
 
-Ordinal field names `_0`, `_1`, ... are reserved and cannot be used as user-defined field names:
+Ordinal field names `X_0`, `X_1`, ... are reserved and cannot be used as user-defined field names:
 
 ```go
 // Invalid: cannot use reserved ordinal names
-type Bad (_0 int, _1 string)  // Compile error
+type Bad (X_0 int, X_1 string)  // Compile error
 
 // Invalid: name conflicts with ordinal
-type Invalid (x int, _1 string)  // Compile error
+type Invalid (x int, X_1 string)  // Compile error
 
 // Valid: all user-defined names
 type Good (x int, y string)  // OK
@@ -193,13 +230,13 @@ type Good (int, string)  // OK
 Two tuple types can be assigned to each other when structurally equivalent, regardless of naming differences:
 
 ```go
-type Point (x, y int)      // Using type shorthand
+type Point (x, y int)
 type Coordinate (lng, lat int)
 
 var p Point = Point{3, 4}
 var c Coordinate = Coordinate(p)  // OK: same structure (int, int)
 
-// At runtime, both are struct{ _0 int; _1 int }
+// At runtime, both are struct{ X_0 int; X_1 int }
 ```
 
 However, tuples with different structures are incompatible:
@@ -239,16 +276,16 @@ var d (value int) = 42
 ```go
 // Channel type
 var c chan (int, string, bool)
-// Equivalent to: var c chan struct{ _0 int; _1 string; _2 bool }
+// Equivalent to: var c chan struct{ X_0 int; X_1 string; X_2 bool }
 
 // Map type
 var m map[string](int, error)
-// Equivalent to: var m map[string]struct{ _0 int; _1 error }
+// Equivalent to: var m map[string]struct{ X_0 int; X_1 error }
 
 // Named tuple (compile-time names)
 type Result (value int, err error)
-// Equivalent to: type Result struct{ _0 int; _1 error }
-// Access: result.value compiles to result._0
+// Equivalent to: type Result struct{ X_0 int; X_1 error }
+// Access: result.value compiles to result.X_0
 
 // Slice type
 var pairs [](string, int)
@@ -259,12 +296,12 @@ var pairs [](string, int)
 ```go
 // Anonymous construction (by position)
 t := (42, "hello", true)
-// Equivalent to: t := struct{...}{_0: 42, _1: "hello", _2: true}
+// Equivalent to: t := struct{...}{X_0: 42, X_1: "hello", X_2: true}
 
 // Named tuple construction using standard struct literal syntax
 type Point (x, y int)
-p1 := Point{3, 4}      // Positional
-p2 := Point{x: 3, y: 4} // Named fields (compiles to Point{_0: 3, _1: 4})
+p1 := Point{3, 4}       // Positional
+p2 := Point{x: 3, y: 4} // Named fields (compiles to Point{X_0: 3, X_1: 4})
 p3 := Point{y: 4, x: 3} // Order doesn't matter with named fields
 
 // Anonymous tuple literal
@@ -275,37 +312,40 @@ pairs := [](string, int){
 
 // Standard Go struct literal syntax works because tuples ARE structs
 type Person (name string, age int)
-alice := Person{name: "Alice", age: 30}  // Compiles to Person{_0: "Alice", _1: 30}
+alice := Person{name: "Alice", age: 30}  // Compiles to Person{X_0: "Alice", X_1: 30}
 bob := Person{"Bob", 25}                 // Positional also works
 ```
 
-### Unpacking Syntax
+### Tuple Field Access (No Auto-Unpacking)
 
-This is the core feature of tuples—support for automatic unpacking:
+**Important Design Decision**: Tuples do NOT support automatic unpacking. All tuple elements must be accessed explicitly via field access.
 
-#### Channel Receive
+#### Channel Operations
 
 ```go
 var c chan (int, string, bool)
 
-// Method 1: Receive entire tuple
+// Receive tuple value
 v := <-c              // v's type is (int, string, bool)
-v, ok := <-c          // v is tuple, ok is bool
+v, ok := <-c          // v is tuple, ok is bool - NO AMBIGUITY
 
-// Method 2: Automatic unpacking
-v0, v1, v2 := <-c     // Directly unpack into three separate variables
-v0, v1, v2, ok := <-c // Unpacking + receive status check
+// Access fields using numeric index (recommended)
+println(v.0, v.1, v.2)
 
-// Field access (ordinal)
-println(v._0, v._1, v._2)
-
-// If it's a named tuple
+// Named tuple example
 type Message (id int, content string, priority bool)
 var mc chan Message
 
 msg := <-mc
-println(msg.id)       // Compiles to msg._0
-println(msg.content)  // Compiles to msg._1
+msg, ok := <-mc       // Clear: msg is Message, ok is bool
+
+// Access using named fields or numeric index
+println(msg.id)       // Compiles to msg.X_0
+println(msg.content)  // Compiles to msg.X_1
+println(msg.priority) // Compiles to msg.X_2
+
+// Or use numeric index (also works for named tuples)
+println(msg.0, msg.1, msg.2)
 ```
 
 #### Map Access
@@ -313,13 +353,13 @@ println(msg.content)  // Compiles to msg._1
 ```go
 var m map[string](int, error)
 
-// Method 1: Receive entire tuple
+// Receive tuple value
 result := m["key"]           // result's type is (int, error)
-result, ok := m["key"]       // result is tuple, ok is bool
+result, ok := m["key"]       // result is tuple, ok is bool - NO AMBIGUITY
 
-// Method 2: Automatic unpacking
-value, err := m["key"]       // Direct unpacking
-value, err, ok := m["key"]   // Unpacking + existence check
+// Access fields using numeric index (recommended)
+value := result.0     // Compiles to result.X_0
+err := result.1       // Compiles to result.X_1
 
 // Assignment
 m["key"] = (42, nil)
@@ -329,8 +369,14 @@ type CacheEntry (data interface{}, expiry time.Time)
 var cache map[string]CacheEntry
 
 entry := cache["key"]
-println(entry.data)    // Compiles to entry._0
-println(entry.expiry)  // Compiles to entry._1
+entry, ok := cache["key"]  // Clear: entry is CacheEntry, ok is bool
+
+// Access using named fields or numeric index
+println(entry.data)    // Compiles to entry.X_0
+println(entry.expiry)  // Compiles to entry.X_1
+
+// Or use numeric index (also works for named tuples)
+println(entry.0, entry.1)
 ```
 
 #### Function Return Values
@@ -339,97 +385,110 @@ println(entry.expiry)  // Compiles to entry._1
 // Function declaration (existing multi-return syntax remains unchanged)
 func divide(a, b int) (int, error) { ... }
 
-// Optional: use tuple type declaration (compile-time names)
-func divide(a, b int) (result int, err error) { ... }
+// Optional: use tuple type declaration
+type DivResult (result int, err error)
+func divide(a, b int) DivResult { ... }
 
-// Call unpacking (existing behavior)
+// Call and access
+result := divide(10, 2)
+if result.err != nil {  // or result.1 or result.X_1
+    // handle error
+}
+println(result.result)  // or result.0 or result.X_0
+
+// Traditional multi-return still works
 quotient, err := divide(10, 2)
 ```
 
-### Unpacking Rules
+### Why No Auto-Unpacking?
 
-1. **Complete receive**: When the assignment target is a single variable, receive the complete tuple
-   ```go
-   v := <-c  // v is a tuple type
-   ```
+The original proposal included auto-unpacking syntax like:
 
-2. **Automatic unpacking**: When the number of assignment targets matches the number of tuple elements, automatically unpack
-   ```go
-   v0, v1, v2 := <-c  // Must exactly match the number of elements
-   ```
+```go
+v0, v1, v2 := <-c     // Auto-unpack channel receive
+value, err := m["key"] // Auto-unpack map access
+```
 
-3. **Additional status**: Can append an `ok` variable after unpacking
-   ```go
-   v0, v1, v2, ok := <-c     // Channel
-   v0, v1, ok := m["key"]    // Map
-   ```
+**Problem**: This creates ambiguity with the comma-ok idiom:
 
-4. **Underscore ignore**: Use `_` to ignore unwanted elements
-   ```go
-   v0, _, v2 := <-c
-   ```
+```go
+v, ok := <-c  // Is this:
+              // 1. Receive tuple v, check channel status ok?
+              // 2. Unpack 2-element tuple into v and ok?
+```
+
+**Solution**: Remove auto-unpacking entirely. Users must:
+1. Receive the complete tuple value
+2. Explicitly access fields using `.0`, `.1`, `.N` (numeric index) or `.X_0`, `.X_1`, `.X_N` (ordinal) or named fields
+
+This eliminates all ambiguity while keeping tuple syntax simple and explicit.
 
 ## Usage Examples
 
 ### Example 1: Producer-Consumer Pattern
 
 ```go
-// Define task channel with metadata (compile-time naming)
+// Define task channel with metadata
 type Task (id int, payload string, priority int)
 var tasks chan Task
 
-// Producer - both construction styles work
+// Producer
 go func() {
-    tasks <- Task{101, "process data", 1}  // Positional
-    tasks <- Task{id: 102, payload: "send email", priority: 2}  // Named
+    tasks <- Task{101, "process data", 1}
+    tasks <- Task{id: 102, payload: "send email", priority: 2}
 }()
 
-// Consumer - Method 1: Complete receive
+// Consumer - receive and access fields
 for task := range tasks {
-    // Use named access (compiles to ordinal access)
     log.Printf("Task %d: %s (priority=%d)", 
         task.id, task.payload, task.priority)
-    // Equivalent to: task._0, task._1, task._2
 }
 
-// Consumer - Method 2: Unpacking receive
-for id, payload, priority := range tasks {
-    log.Printf("Task %d: %s (priority=%d)", 
-        id, payload, priority)
+// If you need individual variables, extract using numeric index
+for {
+    task, ok := <-tasks
+    if !ok {
+        break
+    }
+    
+    id := task.0        // or task.id
+    payload := task.1   // or task.payload
+    priority := task.2  // or task.priority
+    
+    log.Printf("Task %d: %s (priority=%d)", id, payload, priority)
 }
 ```
 
 ### Example 2: Cache Pattern
 
 ```go
-// Use named tuple to improve readability
 type CacheValue (data interface{}, expiry time.Time)
 type Cache map[string]CacheValue
 
 func (c Cache) Get(key string) (interface{}, bool) {
-    // Automatic unpacking + existence check
-    data, expiry, ok := c[key]
+    entry, ok := c[key]  // entry is CacheValue, ok is existence check
     if !ok {
         return nil, false
     }
-    if time.Now().After(expiry) {
+    
+    // Access fields using named fields or numeric index
+    if time.Now().After(entry.expiry) {  // or entry.1
         delete(c, key)
         return nil, false
     }
-    return data, true
+    return entry.data, true  // or entry.0
 }
 
 func (c Cache) Set(key string, data interface{}, ttl time.Duration) {
-    // Both construction styles work
     c[key] = CacheValue{data, time.Now().Add(ttl)}
-    // or
+    // Or named fields
     c[key] = CacheValue{
         data: data,
         expiry: time.Now().Add(ttl),
     }
 }
 
-// Usage example
+// Usage
 cache := make(Cache)
 cache.Set("user:123", userData, 5*time.Minute)
 
@@ -441,55 +500,79 @@ if data, ok := cache.Get("user:123"); ok {
 ### Example 3: Concurrent Coordination
 
 ```go
-// Define result type (compile-time naming)
 type WorkResult (result int, duration time.Duration, err error)
 var results chan WorkResult
 
-// Worker goroutine - both construction styles work
+// Worker
 go func() {
     start := time.Now()
     res, err := doWork()
     
-    // Positional construction
     results <- WorkResult{res, time.Since(start), err}
-    
-    // Or named field construction for clarity
-    results <- WorkResult{
-        result: res,
-        duration: time.Since(start),
-        err: err,
-    }
 }()
 
-// Collect results - unpacking receive
-result, duration, err := <-results
-if err != nil {
-    log.Printf("Failed after %v: %v", duration, err)
-} else {
-    log.Printf("Success in %v: %d", duration, result)
+// Collect results - explicit field access
+wr, ok := <-results
+if !ok {
+    return
 }
 
-// Or complete receive
-wr := <-results
-if wr.err != nil {  // Compiles to wr._2
+// Access fields using named fields or numeric index
+if wr.err != nil {  // or wr.2
     log.Printf("Failed after %v: %v", wr.duration, wr.err)
+} else {
+    log.Printf("Success in %v: %d", wr.duration, wr.result)
 }
+
+// Or extract to local variables if needed
+result := wr.result    // or wr.0
+duration := wr.duration // or wr.1
+err := wr.err          // or wr.2
 ```
 
-### Example 4: Mixing Compile-Time Names with Ordinals
+### Example 4: Numeric Index Works for Both Anonymous and Named Tuples
 
 ```go
-type Point3D (x, y, z int)  // Using type shorthand
+// Anonymous tuple in map
+var coords map[string](float64, float64)
 
-func distance(p Point3D) float64 {
-    // Can mix named and ordinal access
-    return math.Sqrt(
-        float64(p.x*p.x + p._1*p._1 + p.z*p.z),
-        //    p._0         p._1         p._2
-    )
-}
+coords["home"] = (1.234, 5.678)
 
-// All access methods become ordinal access after compilation
+// Access using numeric index
+pos := coords["home"]
+x := pos.0  // Compiles to pos.X_0
+y := pos.1  // Compiles to pos.X_1
+
+println("Position:", x, y)
+
+// Named tuple - numeric index still works
+type Point (x, y float64)
+var points map[string]Point
+
+points["home"] = Point{1.234, 5.678}
+
+p := points["home"]
+px := p.0  // Compiles to p.X_0, same as p.x
+py := p.1  // Compiles to p.X_1, same as p.y
+
+// Can use either numeric index or named fields
+println("X:", p.0, "Y:", p.1)    // Numeric index
+println("X:", p.x, "Y:", p.y)    // Named fields
+
+// Channel of anonymous tuples
+var pairs chan (string, int)
+
+go func() {
+    pairs <- ("hello", 42)
+    pairs <- ("world", 99)
+}()
+
+// Receive and access
+pair := <-pairs
+name := pair.0   // Compiles to pair.X_0
+count := pair.1  // Compiles to pair.X_1
+
+println(name, count)
 ```
 
 ## Implementation Considerations
@@ -497,9 +580,9 @@ func distance(p Point3D) float64 {
 ### Type Inference
 
 ```go
-// Compiler needs to infer tuple element types from context
+// Compiler infers tuple element types from context
 m := map[string](int, string){
-    "a": (1, "one"),    // Automatically infer types
+    "a": (1, "one"),
     "b": (2, "two"),
 }
 ```
@@ -507,21 +590,21 @@ m := map[string](int, string){
 ### Type Conversion
 
 ```go
-// Tuples and corresponding structs can be converted to each other
+// Tuples and corresponding structs can convert
 type Point (x, y int)
 p := Point{3, 4}
 
-s := struct{ _0, _1 int }{_0: 3, _1: 4}
-p2 := Point(s)  // Struct to tuple conversion (structure matching)
+s := struct{ X_0, X_1 int }{X_0: 3, X_1: 4}
+p2 := Point(s)  // Struct to tuple conversion
 
-// Different names with same structure can convert
+// Different names, same structure
 type Coord (lng, lat int)
 c := Coord(p)  // OK: both are (int, int)
 
 // Single-element tuple conversion
 type ID (value int)
-var id ID = 42        // OK: (value int) ≡ int
-var num int = ID{100} // OK: completely equivalent types
+var id ID = 42
+var num int = ID{100}
 ```
 
 ### Zero Values
@@ -529,108 +612,93 @@ var num int = ID{100} // OK: completely equivalent types
 ```go
 var t (int, string, bool)
 // Zero value: (0, "", false)
-// Equivalent to the corresponding struct's zero value
 
 type Point (x, y int)
 var p Point
-// Zero value: Point{_0: 0, _1: 0}
-println(p.x, p.y)  // Output: 0 0 (compiles to p._0, p._1)
+// Zero value: Point{X_0: 0, X_1: 0}
+println(p.x, p.y)  // 0 0
 
 // Single-element tuple
 type Wrapper (value int)
-var w Wrapper
-// Zero value: 0 (since Wrapper ≡ int)
+var w Wrapper  // Zero value: 0
 ```
 
 ### Compiler Implementation Key Points
 
 1. **Name Resolution Phase**:
    - Record mapping from named tuple field names to ordinals
+   - Record mapping from numeric indices to ordinals (`v.0` → `v.X_0`)
    - Verify names don't conflict with reserved ordinals
 
 2. **Type Checking Phase**:
    - Convert all named field accesses to ordinal accesses
-   - Verify structural compatibility (for type conversions)
+   - Convert all numeric index accesses to ordinal accesses
+   - Verify structural compatibility for type conversions
 
 3. **Code Generation Phase**:
-   - Generate standard struct definitions (only containing `_0`, `_1`, ... fields)
-   - All field accesses have been converted to ordinal form
+   - Generate standard struct definitions (only `X_0`, `X_1`, ... fields)
+   - All field accesses converted to ordinal form
 
 4. **Debug Information**:
    - Optional: Preserve original naming information in debug symbols
-   - Help developers use meaningful names during debugging
 
 ## Compatibility with Existing Features
 
 ### No Changes to Existing Syntax
 
-- Function multi-return syntax remains unchanged
+- Function multi-return syntax unchanged
 - Existing code requires no modifications
-- Tuples exist as optional syntactic sugar
+- Tuples are optional syntactic sugar
 
-### Range Loop Enhancement
+### Range Loop
 
 ```go
 type Student (id int, name string, score float64)
 var students []Student
 
-// Optional: support tuple element unpacking in range
-for id, name, score := range students {
-    println(id, name, score)
+// Traditional range
+for i, student := range students {
+    println(i, student.id, student.name, student.score)
 }
 
-// Or complete receive
-for _, student := range students {
-    println(student.id, student.name, student.score)
-    // Compiles to: student._0, student._1, student._2
+// Access fields using names or numeric indices
+for _, s := range students {
+    println(s.0, s.1, s.2)  // Numeric index
+    // Or: println(s.id, s.name, s.score)
 }
 ```
 
 ### Interface Implementation
 
 ```go
-// Tuples can implement interfaces (through their equivalent struct)
 type Pair (first int, second int)
 
 func (p Pair) String() string {
-    // Can use named access (compile-time conversion)
     return fmt.Sprintf("(%d, %d)", p.first, p.second)
-    // Compiles to: p._0, p._1
+    // Or: return fmt.Sprintf("(%d, %d)", p.0, p.1)
 }
 
-var _ fmt.Stringer = Pair{}  // Implements interface
+var _ fmt.Stringer = Pair{}
 ```
 
 ## Advantages
 
-1. **Type Safety**: Compile-time type checking avoids runtime errors
-2. **Zero-Cost Abstraction**: Compiles to structs with no runtime overhead
-3. **Code Clarity**: Names provide readability while ordinals ensure simplicity
-4. **Progressive Enhancement**: Optional feature that doesn't break existing code
-5. **Clear Semantics**: Explicitly expresses "value composition" intent
-6. **Compile-Time Optimization**: Names exist only at compile time, runtime structure is simple
+1. **No Ambiguity**: Explicit field access eliminates comma-ok ambiguity
+2. **Type Safety**: Compile-time type checking
+3. **Zero-Cost Abstraction**: Compiles to structs with no runtime overhead
+4. **Code Clarity**: Named fields and numeric indices both available
+5. **Progressive Enhancement**: Optional feature, doesn't break existing code
+6. **Simple Semantics**: Tuples are just structs with convenient syntax
 
 ## Potential Issues and Solutions
 
 ### Issue 1: Conflict with Parenthesized Expressions
 
 ```go
-x := (42)  // Is this a tuple or parenthesized expression?
+x := (42)  // Is this a tuple or expression?
 ```
 
-**Solution**: Single-element tuples degenerate to the type itself, so `(42)` is just `42`. This is a parenthesized expression, not a tuple.
-
-```go
-// These are all equivalent
-var a int = 42
-var b int = (42)
-var c (int) = 42
-var d (value int) = 42
-
-// All represent the same int value
-```
-
-There is no ambiguity because single-element tuples are completely equivalent to their base type.
+**Solution**: Single-element tuples degenerate to base type, so `(42)` is just `42`.
 
 ### Issue 2: Nested Tuple Readability
 
@@ -638,7 +706,7 @@ There is no ambiguity because single-element tuples are completely equivalent to
 var nested chan ((int, string), (bool, error))
 ```
 
-**Solution**: Encourage use of type aliases
+**Solution**: Use type aliases
 ```go
 type Request (id int, data string)
 type Response (success bool, err error)
@@ -647,85 +715,52 @@ var ch chan (Request, Response)
 
 ### Issue 3: Reflection Cannot Access Original Names
 
-Since names are only valid at compile time, reflection can only see `_0`, `_1`, etc. fields.
+Reflection only sees `X_0`, `X_1`, etc.
 
 **Solution**:
-- Clearly document this limitation
-- Use regular structs if reflection-friendly named fields are needed
-- Optional: Compiler preserves name mapping in debug symbols
+- Document this limitation
+- Use regular structs if reflection-friendly fields needed
+- Optional: Preserve name mapping in debug symbols
 
-### Issue 4: Choosing Between Tuples and Existing Structs
+### Issue 4: More Verbose Than Auto-Unpacking
 
-**Solution**: Provide clear usage guidelines:
-- Temporary value composition without reflection needs → use tuples
-- Need methods or reflection access to field names → use structs
-- Public APIs → use named structs to improve readability
+Without auto-unpacking, code is slightly more verbose:
 
-Note: Tuples support standard Go struct literal syntax (both positional and named field construction), so the choice is primarily about semantic intent and reflection requirements.
+```go
+// Before (with auto-unpack)
+v0, v1, v2 := <-c
 
-## Alternative Design Comparisons
+// After (explicit access)
+v := <-c
+v0, v1, v2 := v.0, v.1, v.2
+```
 
-### Alternative A: Preserve Names at Runtime
-
-Let tuple named fields exist at runtime as well.
-
-**Drawbacks**:
-- Increases type system complexity
-- Different names with same structure become incompatible types
-- Violates design goal of tuples as lightweight syntactic sugar
-
-### Alternative B: Fully Anonymous Tuples
-
-Don't support named fields, only ordinal access.
-
-**Drawbacks**:
-- Poor readability, especially with many elements
-- Cannot provide documented field meanings in type definitions
-
-### Alternative C: This Proposal (Compile-Time Naming)
-
-**Advantages**:
-- Balances readability and simplicity
-- Zero runtime cost
-- Structurally equivalent types are interchangeable
-- Consistent with Go's philosophy of simplicity
+**Solution**: This is intentional. Explicit access:
+- Eliminates ambiguity
+- Makes code clearer and more maintainable
+- Aligns with Go's philosophy of explicitness
+- Users can choose to work with tuple values directly without extracting
 
 ## Specification Summary
 
 ### Key Design Decisions
 
-1. **Naming Scope**: Tuple field names are only valid at compile time; runtime uniformly uses ordinal fields `_0`, `_1`, ...
+1. **Naming Scope**: Field names only valid at compile time; runtime uses ordinal fields
 
-2. **Access Equivalence**: For named tuple `(name0 T0, name1 T1, ..., nameN TN)`:
-   - `v.name0` converts to `v._0` at compile time
-   - `v.name1` converts to `v._1` at compile time
-   - `v.nameN` converts to `v._N` at compile time
+2. **Numeric Index Syntax**: For anonymous tuples, `v.0` is syntactic sugar for `v.X_0`
 
-3. **Type Shorthand**: Following Go function parameter syntax, consecutive fields of the same type can be abbreviated:
-   - `(x, y, z int)` is equivalent to `(x int, y int, z int)`
-   - `(a, b string, c, d int)` is equivalent to `(a string, b string, c int, d int)`
-   
-4. **Single-Element Equivalence**: `(T)` and `(name T)` both completely degenerate to `T`
-   - `(100)` is just `100`, not a distinct tuple type
-   - No ambiguity with parenthesized expressions
-   
-5. **Construction**: Standard Go struct literal syntax is supported
-   - Both positional: `Point{3, 4}` 
-   - And named fields: `Point{x: 3, y: 4}`
-   - Named field construction compiles to ordinal fields: `Point{_0: 3, _1: 4}`
+3. **No Auto-Unpacking**: Tuples must be accessed via explicit field access to avoid ambiguity
 
-6. **Structural Equivalence**: Two tuple types with the same structure can be converted to each other, regardless of naming differences
+4. **Type Shorthand**: Consecutive same-type fields can be abbreviated: `(x, y int)`
 
-7. **Reflection Behavior**: Reflection can only see ordinal fields, cannot access compile-time names
+5. **Single-Element Equivalence**: `(T)` and `(name T)` both degenerate to `T`
 
-8. **Reserved Fields**: `_0`, `_1`, `_2`, ... are reserved ordinal field names and cannot be used as user-defined names
+6. **Construction**: Standard Go struct literal syntax (positional and named)
 
-### Implementation Roadmap
+7. **Structural Equivalence**: Same structure = convertible, regardless of names
 
-Phased implementation:
-1. **Phase 1**: Basic tuple types, anonymous literals, ordinal access
-2. **Phase 2**: Named tuples, compile-time name resolution
-3. **Phase 3**: Unpacking syntax for channels and maps
-4. **Phase 4**: Range loops and advanced features
+8. **Reflection**: Only sees ordinal fields
 
-Through this compile-time name conversion design, XGo's tuples can provide a good developer experience while maintaining runtime simplicity and efficiency.
+9. **Reserved Fields**: `X_0`, `X_1`, ... are reserved
+
+Through explicit field access design, XGo's tuples provide a clean, unambiguous syntax that fits naturally with Go's philosophy while adding powerful multi-value composition capabilities.
