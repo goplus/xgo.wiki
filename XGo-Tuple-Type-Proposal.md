@@ -743,3 +743,6 @@ v0, v1, v2 := v.0, v.1, v.2
 9. **Reserved Fields**: `X_0`, `X_1`, ... are reserved
 
 Through explicit field access design, XGo's tuples provide a clean, unambiguous syntax that fits naturally with Go's philosophy while adding powerful multi-value composition capabilities.
+
+* Proposal Draft: https://github.com/goplus/xgo/wiki/XGo-Tuple-Type-Proposal
+* Tuple Types Proposal for Go: https://github.com/golang/go/issues/64457
