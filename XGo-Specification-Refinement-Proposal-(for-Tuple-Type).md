@@ -1,11 +1,3 @@
-# XGo Specification Refinement Proposal: MiniSpec and FullSpec Separation
-
-**Version:** 1.0  
-**Date:** January 2026  
-**Status:** Draft Proposal
-
----
-
 ## Table of Contents
 
 1. [[Abstract](https://claude.ai/chat/e93303f0-7c60-4df0-95c5-7fe8a1bac1d0#abstract)](#abstract)
