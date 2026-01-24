@@ -75,3 +75,37 @@ B. Advanced Tuple Features
 | Keyword Args | = syntax: T(x=1) | : syntax: T{x:1} |
 | Anon. Construction | (1, "a") | N/A (Handled as anon. struct) |
 | Field Access | .0 or .name | .X_0, .0, or .name |
+
+## 4. Updated mini.xgo (EBNF Grammar)
+
+The following represents the updated mini.xgo logic, replacing StructType and CompositeLit with TupleType and TupleConstruction logic.
+
+```go
+// --- Updated XGo MiniSpec Grammar Snippet ---
+
+// 1. Replace StructType with TupleType in TypeLit
+TypeLit = PointerType | ArrayType | MapType | FuncType | TupleType | InterfaceType
+
+// 2. Define TupleType (Syntactic sugar for anonymous structs)
+TupleType = "(" ?TupleParameterList ")"
+TupleParameterList = IDENT % "," Type | ParameterList
+
+// 3. Update PrimaryExpr to handle Function-Style Construction
+// CompositeLit is removed; Tuple values are created via CallOrConversion
+PrimaryExpr = Operand *(CallOrConversion | SelectorOrTypeAssertion | IndexOrSlice | ErrWrap)
+
+// 4. Update Operand to include Anonymous Tuple Construction
+Operand = 
+    INT ?UNIT | FLOAT ?UNIT | STRING | CHAR | RAT | IMAG | 
+    AnonymousTuple | FunctionLit | IDENT | ...
+
+// 5. Define Anonymous Tuple
+AnonymousTuple = "(" LambdaExpr % "," ")"
+
+// 6. Update CallOrConversion to support Kwargs (= syntax)
+CallOrConversion = "(" ?(ArgList) ?"..." ?"," ")"
+ArgList = (LambdaExpr | Kwarg) % ","
+Kwarg = IDENT "=" LambdaExpr
+```
+
+
