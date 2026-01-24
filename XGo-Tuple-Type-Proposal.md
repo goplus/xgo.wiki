@@ -123,30 +123,18 @@ println(result.X_1)
 
 ### Field Access Syntax
 
-#### Numeric Index Access (Recommended)
-
-XGo provides numeric index syntax for accessing tuple elements. This is the **recommended** way to access tuple fields:
-
-```go
-// Anonymous tuple
-v := (10, "hello", true)
-
-// Numeric index access (recommended)
-a := v.0  // 10, compiles to v.X_0
-b := v.1  // "hello", compiles to v.X_1
-c := v.2  // true, compiles to v.X_2
-```
-
-**Numeric Index Rules**:
-- `v.0` is syntactic sugar for `v.X_0`
-- `v.1` is syntactic sugar for `v.X_1`
-- `v.N` is syntactic sugar for `v.X_N`
-- Numeric indices work for **both anonymous and named tuples**
-- Numeric indices are compile-time only, converted to ordinal field access
-
 #### Access Semantics
 
-1. **Numeric index access (recommended for all tuples)**:
+1. **Named access (for named tuples only)**:
+   ```go
+   type Person (name string, age int)
+   p := Person{"Alice", 30}
+   
+   println(p.name)  // Compiler converts to p.X_0
+   println(p.age)   // Compiler converts to p.X_1
+   ```
+
+2. **Numeric index access (for all tuples)**:
    ```go
    // Anonymous tuple
    v := (10, "hello", true)
@@ -160,15 +148,6 @@ c := v.2  // true, compiles to v.X_2
    
    println(p.0)  // "Alice", compiles to p.X_0
    println(p.1)  // 30, compiles to p.X_1
-   ```
-
-2. **Named access (for named tuples only)**:
-   ```go
-   type Person (name string, age int)
-   p := Person{"Alice", 30}
-   
-   println(p.name)  // Compiler converts to p.X_0
-   println(p.age)   // Compiler converts to p.X_1
    ```
 
 3. **Mixed access**:
