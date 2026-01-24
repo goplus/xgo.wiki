@@ -390,7 +390,7 @@ cfg := Config(
 2. Kwargs use `=` for assignment
 3. Kwargs can appear in any order
 4. Cannot specify the same field twice
-5. All fields must be specified (no partial initialization)
+5. Supports partial initialization - unspecified fields get zero values
 
 ```go
 type Point (x, y int)
@@ -398,11 +398,12 @@ type Point (x, y int)
 // Valid
 Point(3, 4)            // ✓ All positional
 Point(y = 4, x = 3)    // ✓ All kwargs
+Point(x = 3)           // ✓ Partial init with kwargs (y = 0)
 
 // Invalid
 Point(3, y = 4)        // ✗ Cannot mix positional and kwargs
-Point(x = 3)           // ✗ Must specify all fields
 Point(x = 1, x = 2)    // ✗ Duplicate field
+Point(3)               // ✗ Positional args don't support partial init
 ```
 
 **Struct literal syntax remains unchanged:**
@@ -565,12 +566,12 @@ No runtime overhead or special handling required.
 - Inline construction in collections
 - When conciseness improves readability
 - When field order is obvious (use positional)
-- When field names are important (use kwargs)
+- When field names are important or want partial init (use kwargs)
 
 **When to use struct literal style:**
 - Multi-line initialization with many fields
 - When you prefer explicit struct syntax
-- Partial initialization (struct literals allow defaults)
+- When you want the familiar Go struct literal syntax
 - In generated code or macros
 
 **Example comparison:**
@@ -587,6 +588,12 @@ client := NewClient(Config(
     port = 8080,
     timeout = 30*time.Second,
 ))
+
+// Function-style with kwargs: partial initialization
+client := NewClient(Config(
+    host = "localhost",
+    port = 8080,
+))  // timeout defaults to 0
 
 // Struct literal: clearer for complex initialization
 config := Config{
@@ -626,33 +633,35 @@ type Point (x, y int)
 type Color (r, g, b, a uint8)
 type Result (value int, err error)
 
-// Function-style: positional
+// Function-style: positional (must specify all fields)
 p1 := Point(3, 4)
 c1 := Color(255, 0, 0, 255)
 r1 := Result(42, nil)
 
-// Function-style: kwargs (any order)
+// Function-style: kwargs (any order, supports partial init)
 p2 := Point(y = 4, x = 3)
-c2 := Color(a = 255, b = 0, g = 0, r = 255)
-r2 := Result(err = nil, value = 42)
+p3 := Point(x = 3)  // y defaults to 0
+c2 := Color(a = 255, r = 255)  // g, b default to 0
+r2 := Result(value = 42)  // err defaults to nil
 
 // Struct literal: positional
-p3 := Point{3, 4}
+p4 := Point{3, 4}
 c3 := Color{255, 0, 0, 255}
 r3 := Result{42, nil}
 
 // Struct literal: named (any order, supports partial init)
-p4 := Point{y: 4, x: 3}
-c4 := Color{a: 255, r: 255, b: 0, g: 0}
-r4 := Result{err: nil, value: 42}
-p5 := Point{x: 3}  // y defaults to 0
+p5 := Point{y: 4, x: 3}
+c4 := Color{a: 255, r: 255}
+r4 := Result{value: 42}
+p6 := Point{x: 3}  // y defaults to 0
 
-// All equivalent at runtime (except p5 which has different value)!
+// All equivalent at runtime (except partial init examples)!
 ```
 
-**Key differences:**
-- Function-style requires all fields to be specified
-- Struct literal allows partial initialization (remaining fields get zero values)
+**Key points:**
+- Function-style positional requires all fields
+- Function-style kwargs supports partial initialization
+- Struct literal supports partial initialization with both positional and named syntax
 - Function-style has two clear modes: all positional OR all kwargs
 - Struct literal with `:` syntax allows any field order
 
@@ -1106,11 +1115,10 @@ Two construction syntaxes may cause confusion.
 
 **Solution**: Clear guidelines:
 - Function-style `()`: Use for concise inline construction
-  - Positional: `Point(3, 4)` when order is obvious
-  - Kwargs: `Point(x = 3, y = 4)` when names matter
-  - Must specify all fields
+  - Positional: `Point(3, 4)` when order is obvious (all fields required)
+  - Kwargs: `Point(x = 3, y = 4)` when names matter (supports partial init)
 - Struct literal `{}`: Use for traditional Go style
-  - Allows partial initialization
+  - Allows partial initialization with both positional and named syntax
   - Supports `:` syntax for named fields
   - More familiar to Go developers
 
@@ -1131,7 +1139,7 @@ Two construction syntaxes may cause confusion.
 6. **Construction Styles**:
    - Struct literal: `T{...}` with `:` syntax (allows partial init)
    - Function-style positional: `T(v1, v2, ...)` (all fields required)
-   - Function-style kwargs: `T(f1 = v1, f2 = v2, ...)` (all fields required, any order)
+   - Function-style kwargs: `T(f1 = v1, f2 = v2, ...)` (supports partial init, any order)
    - No mixing of positional and kwargs in function-style
 
 7. **Structural Equivalence**: Same structure = convertible, regardless of names
@@ -1148,18 +1156,19 @@ type Point (x, y int)
 // Valid construction methods:
 
 // Struct literal style
-Point{3, 4}              // Positional
+Point{3, 4}              // Positional (all fields)
 Point{x: 3, y: 4}        // Named with : (any order)
 Point{x: 3}              // Partial init (y = 0)
 
 // Function-style
 Point(3, 4)              // Positional (all fields required)
-Point(y = 4, x = 3)      // Kwargs with = (all fields required, any order)
+Point(y = 4, x = 3)      // Kwargs with = (any order, supports partial init)
+Point(x = 3)             // Kwargs partial init (y = 0)
 
 // Invalid
 Point(x: 3, y: 4)        // ✗ Cannot use : in function-style
 Point(3, y = 4)          // ✗ Cannot mix positional and kwargs
-Point(x = 3)             // ✗ Function-style requires all fields
+Point(3)                 // ✗ Positional args don't support partial init
 ```
 
 Through explicit field access design and flexible construction syntax, XGo's tuples provide a clean, unambiguous syntax that fits naturally with Go's philosophy while adding powerful multi-value composition capabilities.
