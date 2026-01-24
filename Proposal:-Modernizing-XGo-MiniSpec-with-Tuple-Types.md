@@ -1,5 +1,10 @@
 This proposal outlines the strategic refinement of the XGo specification to simplify the MiniSpec while maintaining full compatibility in the FullSpec. By replacing traditional Go-style structs with Tuples in the MiniSpec, XGo achieves a more cohesive, functional, and modern syntax.
 
+Related files:
+* doc/spec-mini.md (MiniSpec)
+* doc/spec.md (FullSpec)
+* doc/spec/mini/mini.xgo (MiniSpec in EBNF Grammar)
+
 # Proposal: Modernizing XGo MiniSpec with Tuple Types
 
 ## 1. Overview
@@ -107,5 +112,4 @@ CallOrConversion = "(" ?(ArgList) ?"..." ?"," ")"
 ArgList = (LambdaExpr | Kwarg) % ","
 Kwarg = IDENT "=" LambdaExpr
 ```
-
 
