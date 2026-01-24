@@ -68,12 +68,10 @@ B. Advanced Tuple Features
 
 4. Summary Table of Syntax Migration
 
-<html><head></head><body>
-Feature | MiniSpec (New) | FullSpec (Legacy/Advanced)
--- | -- | --
-Data Grouping | Tuples (x, y int) | Structs & Tuples
-Value Creation | Function-style T(1, 2) | Braced-style T{1, 2}
-Keyword Args | = syntax: T(x=1) | : syntax: T{x:1}
-Anon. Construction | (1, "a") | N/A (Handled as anon. struct)
-Field Access | .0 or .name | .X_0, .0, or .name
-</body></html>
+| Feature | MiniSpec (New) | FullSpec (Legacy/Advanced) |
+| -- | -- | -- |
+| Data Grouping | Tuples (x, y int) | Structs & Tuples |
+| Value Creation | Function-style T(1, 2) | Braced-style T{1, 2} |
+| Keyword Args | = syntax: T(x=1) | : syntax: T{x:1} |
+| Anon. Construction | (1, "a") | N/A (Handled as anon. struct) |
+| Field Access | .0 or .name | .X_0, .0, or .name |
