@@ -112,7 +112,7 @@ type Result struct {
 }
 
 func process() Result {
-    return Result{X_0: 42, X_1: 1}
+    return Result{X_0: 42, X_1: nil}
     // Both construction styles compile to the same thing
 }
 
@@ -174,7 +174,7 @@ println(result.X_1)
 Since names are only valid at compile time, reflection can only see ordinal fields:
 
 ```go
-type Point (x int, y int)
+type Point (x, y int)
 p := Point(3, 4)
 
 t := reflect.TypeOf(p)
@@ -295,6 +295,369 @@ alice := Person{name: "Alice", age: 30}  // Compiles to Person{X_0: "Alice", X_1
 bob := Person{"Bob", 25}                 // Positional also works
 ```
 
+### Function-Style Construction Syntax
+
+#### Overview
+
+Tuple types can be viewed as constructor functions. For a named tuple type, function-style calls provide a concise way to construct tuple values.
+
+#### Basic Syntax
+
+```go
+// Named tuple type
+type Point (x, y int)
+
+// Function-style construction with positional arguments
+p1 := Point(3, 4)
+// Equivalent to: p1 := Point{3, 4}
+
+// Function-style construction with kwargs (order-independent)
+p2 := Point(y = 4, x = 3)
+// Compiles to: p2 := Point{x: 3, y: 4}
+
+// NOT supported: colon syntax in function-style
+// p3 := Point(x: 3, y: 4)  // ✗ Compile error
+
+// NOT supported: mixed positional + kwargs
+// p4 := Point(3, y = 4)    // ✗ Compile error
+```
+
+**Important**: Function-style construction only supports:
+1. **Positional arguments**: `Point(3, 4)`
+2. **Kwargs (all fields named with `=`)**: `Point(y = 4, x = 3)`
+
+Mixing positional and kwargs is not allowed.
+
+#### Comparison with Struct Literal Syntax
+
+```go
+type Result (value int, err error)
+
+// Function-style positional
+r1 := Result(42, nil)
+// Equivalent to: Result{42, nil}
+
+// Function-style kwargs (order independent)
+r2 := Result(err = nil, value = 42)
+// Compiles to: Result{value: 42, err: nil}
+
+// Struct literal with positional
+r3 := Result{42, nil}
+
+// Struct literal with named fields (any order)
+r4 := Result{err: nil, value: 42}
+
+// r1 and r3 are equivalent
+// r2 and r4 are equivalent
+```
+
+#### Keyword Arguments (kwargs) Support
+
+Kwargs use the `=` syntax and allow fields to be specified in any order:
+
+```go
+type Point (x, y int)
+
+// Valid function-style constructions:
+p1 := Point(3, 4)           // ✓ All positional
+p2 := Point(y = 4, x = 3)   // ✓ All kwargs (order doesn't matter)
+p3 := Point(x = 3, y = 4)   // ✓ All kwargs (same result as p2)
+
+// Invalid - cannot mix positional and kwargs:
+// p4 := Point(3, y = 4)    // ✗ Compile error
+
+type Color (r, g, b, a uint8)
+
+// All kwargs - order independent
+c1 := Color(r = 255, g = 0, b = 0, a = 255)
+c2 := Color(a = 255, r = 255, b = 0, g = 0)  // Same result
+
+// This is especially useful for tuples with many fields
+type Config (host string, port int, timeout time.Duration, retry int, debug bool)
+
+// Can specify fields in any order with kwargs
+cfg := Config(
+    debug = true,
+    host = "localhost",
+    timeout = 30*time.Second,
+    port = 8080,
+    retry = 3,
+)
+```
+
+**Rules for function-style construction:**
+1. Either all positional OR all kwargs - no mixing allowed
+2. Kwargs use `=` for assignment
+3. Kwargs can appear in any order
+4. Cannot specify the same field twice
+5. All fields must be specified (no partial initialization)
+
+```go
+type Point (x, y int)
+
+// Valid
+Point(3, 4)            // ✓ All positional
+Point(y = 4, x = 3)    // ✓ All kwargs
+
+// Invalid
+Point(3, y = 4)        // ✗ Cannot mix positional and kwargs
+Point(x = 3)           // ✗ Must specify all fields
+Point(x = 1, x = 2)    // ✗ Duplicate field
+```
+
+**Struct literal syntax remains unchanged:**
+```go
+// Struct literals support both styles as before
+Point{3, 4}            // Positional
+Point{x: 3, y: 4}      // Named with : (any order)
+Point{x: 3}            // Partial initialization (y defaults to 0)
+```
+
+#### Advanced Usage
+
+##### Nested Tuples
+
+```go
+type Point (x, y int)
+type Line (start, end Point)
+
+// Function-style for nested construction
+line1 := Line(Point(0, 0), Point(10, 10))
+
+// Equivalent to
+line1 := Line{Point{0, 0}, Point{10, 10}}
+
+// Or with kwargs (all fields must use kwargs)
+line2 := Line(
+    end = Point(x = 10, y = 10),
+    start = Point(y = 0, x = 0),
+)
+
+// Equivalent to
+line2 := Line{
+    end: Point{x: 10, y: 10},
+    start: Point{y: 0, x: 0},
+}
+
+// NOT supported: mixing positional and kwargs
+// line3 := Line(Point(0, 0), end = Point(10, 10))  // ✗ Compile error
+```
+
+##### As Function Arguments
+
+```go
+type Rectangle (width, height float64)
+
+func area(r Rectangle) float64 {
+    return r.width * r.height
+}
+
+// Direct function-style construction in call
+a := area(Rectangle(10.5, 20.0))
+
+// More concise than
+a := area(Rectangle{10.5, 20.0})
+
+// Or with kwargs
+a := area(Rectangle(height = 20.0, width = 10.5))
+```
+
+##### In Collections
+
+```go
+type Student (id int, name string, score float64)
+
+// Function-style in slice literals
+students := []Student{
+    Student(1, "Alice", 95.5),
+    Student(2, "Bob", 87.0),
+    Student(score = 92.5, id = 3, name = "Charlie"),  // All kwargs
+    Student(score = 88.0, name = "Diana", id = 4),    // All kwargs
+}
+
+// In map literals
+type Point (x, y int)
+coords := map[string]Point{
+    "origin": Point(0, 0),
+    "center": Point(50, 50),
+    "top":    Point(y = 100, x = 50),  // All kwargs
+}
+```
+
+##### Channel and Map Operations
+
+```go
+type Message (id int, content string)
+
+var messages chan Message
+messages <- Message(101, "hello")  // Cleaner than Message{101, "hello"}
+
+// Or with kwargs
+messages <- Message(content = "hello", id = 101)
+
+type CacheEntry (data interface{}, expiry time.Time)
+cache := make(map[string]CacheEntry)
+cache["key"] = CacheEntry(userData, time.Now().Add(5*time.Minute))
+
+// Or with kwargs
+cache["key"] = CacheEntry(
+    expiry = time.Now().Add(5*time.Minute),
+    data = userData,
+)
+```
+
+#### Single-Element Tuples
+
+For single-element tuples that degenerate to their base type, the function-style syntax is just a type conversion:
+
+```go
+type Wrapper (value int)
+
+w1 := Wrapper(42)    // Type conversion (since Wrapper ≡ int)
+w2 := Wrapper{42}    // Also valid
+
+// Both are equivalent to
+var w3 int = 42
+```
+
+#### Rationale
+
+**Why add function-style syntax?**
+
+1. **Consistency**: Tuples are value types; constructing them looks like calling a function
+2. **Conciseness**: `Point(3, 4)` is more compact than `Point{3, 4}`
+3. **Familiarity**: Similar to constructor syntax in other languages (Python's `Point(x=3, y=4)`, C++, Rust)
+4. **Readability**: More natural when passing tuples as arguments or in nested expressions
+5. **Flexibility**: kwargs with `=` syntax allows specifying fields in any order, improving code clarity for tuples with many fields
+6. **Simplicity**: Only two modes (all positional or all kwargs) keeps the syntax simple and unambiguous
+
+**Design philosophy**: Since tuples are conceptually "structured values," constructing them should feel like calling a value constructor. The kwargs support with `=` syntax provides Python-like keyword argument flexibility while maintaining type safety and simplicity.
+
+**Why not allow mixing positional and kwargs?**
+
+1. **Simplicity**: Two clear modes are easier to understand than complex mixing rules
+2. **Consistency**: Aligns with function call semantics in many languages
+3. **Clarity**: Forces explicit choice between positional (when order is obvious) or kwargs (when names matter)
+4. **No ambiguity**: Prevents confusion about which fields are being set
+
+#### Compiler Implementation
+
+The compiler handles function-style construction as follows:
+
+1. **Syntax Recognition**: Distinguish `T(args...)` from `T{args...}`
+2. **Argument Mode Detection**: 
+   - Check if all arguments are positional
+   - Check if all arguments use `=` syntax (kwargs)
+   - Reject mixed modes
+3. **Transformation**:
+   - Positional: `T(v1, v2, ...)` → `T{v1, v2, ...}`
+   - Kwargs: `T(f1 = v1, f2 = v2, ...)` → `T{f1: v1, f2: v2, ...}`
+4. **Validation**: Apply standard struct literal validation rules
+5. **Code Generation**: Generate identical code as struct literals
+
+No runtime overhead or special handling required.
+
+#### Style Recommendations
+
+**When to use function-style:**
+- Constructing tuple values in expressions
+- Passing tuples as function arguments
+- Inline construction in collections
+- When conciseness improves readability
+- When field order is obvious (use positional)
+- When field names are important (use kwargs)
+
+**When to use struct literal style:**
+- Multi-line initialization with many fields
+- When you prefer explicit struct syntax
+- Partial initialization (struct literals allow defaults)
+- In generated code or macros
+
+**Example comparison:**
+
+```go
+type Config (host string, port int, timeout time.Duration)
+
+// Function-style: concise for inline usage
+client := NewClient(Config("localhost", 8080, 30*time.Second))
+
+// Function-style with kwargs: clear what each value means
+client := NewClient(Config(
+    host = "localhost",
+    port = 8080,
+    timeout = 30*time.Second,
+))
+
+// Struct literal: clearer for complex initialization
+config := Config{
+    host:    getHost(),
+    port:    getPort(),
+    timeout: calculateTimeout(),
+}
+client := NewClient(config)
+```
+
+#### Interaction with Type Inference
+
+Function-style syntax works naturally with type inference:
+
+```go
+type Point (x, y int)
+
+// Type inferred from map value type
+points := map[string]Point{
+    "a": Point(1, 2),
+    "b": Point(3, 4),
+}
+
+// Type inferred from channel element type
+var ch chan Point
+ch <- Point(5, 6)
+
+// Type inferred from function parameter
+func distance(p Point) float64 { ... }
+d := distance(Point(3, 4))
+```
+
+#### Complete Construction Examples
+
+```go
+type Point (x, y int)
+type Color (r, g, b, a uint8)
+type Result (value int, err error)
+
+// Function-style: positional
+p1 := Point(3, 4)
+c1 := Color(255, 0, 0, 255)
+r1 := Result(42, nil)
+
+// Function-style: kwargs (any order)
+p2 := Point(y = 4, x = 3)
+c2 := Color(a = 255, b = 0, g = 0, r = 255)
+r2 := Result(err = nil, value = 42)
+
+// Struct literal: positional
+p3 := Point{3, 4}
+c3 := Color{255, 0, 0, 255}
+r3 := Result{42, nil}
+
+// Struct literal: named (any order, supports partial init)
+p4 := Point{y: 4, x: 3}
+c4 := Color{a: 255, r: 255, b: 0, g: 0}
+r4 := Result{err: nil, value: 42}
+p5 := Point{x: 3}  // y defaults to 0
+
+// All equivalent at runtime (except p5 which has different value)!
+```
+
+**Key differences:**
+- Function-style requires all fields to be specified
+- Struct literal allows partial initialization (remaining fields get zero values)
+- Function-style has two clear modes: all positional OR all kwargs
+- Struct literal with `:` syntax allows any field order
+
+This function-style construction syntax makes XGo tuples feel more like first-class value types while maintaining full compatibility with Go's struct literal syntax.
+
 ### Tuple Field Access (No Auto-Unpacking)
 
 **Important Design Decision**: Tuples do NOT support automatic unpacking. All tuple elements must be accessed explicitly via field access.
@@ -411,10 +774,10 @@ This eliminates all ambiguity while keeping tuple syntax simple and explicit.
 type Task (id int, payload string, priority int)
 var tasks chan Task
 
-// Producer
+// Producer - using function-style construction
 go func() {
-    tasks <- Task{101, "process data", 1}
-    tasks <- Task{id: 102, payload: "send email", priority: 2}
+    tasks <- Task(101, "process data", 1)
+    tasks <- Task(priority = 2, id = 102, payload = "send email")
 }()
 
 // Consumer - receive and access fields
@@ -459,12 +822,17 @@ func (c Cache) Get(key string) (interface{}, bool) {
 }
 
 func (c Cache) Set(key string, data interface{}, ttl time.Duration) {
-    c[key] = CacheValue{data, time.Now().Add(ttl)}
-    // Or named fields
+    c[key] = CacheValue(data, time.Now().Add(ttl))
+    // Or named fields with colon syntax
     c[key] = CacheValue{
         data: data,
         expiry: time.Now().Add(ttl),
     }
+    // Or kwargs
+    c[key] = CacheValue(
+        expiry = time.Now().Add(ttl),
+        data = data,
+    )
 }
 
 // Usage
@@ -482,12 +850,18 @@ if data, ok := cache.Get("user:123"); ok {
 type WorkResult (result int, duration time.Duration, err error)
 var results chan WorkResult
 
-// Worker
+// Worker - using function-style construction
 go func() {
     start := time.Now()
     res, err := doWork()
     
-    results <- WorkResult{res, time.Since(start), err}
+    results <- WorkResult(res, time.Since(start), err)
+    // Or with kwargs for clarity
+    results <- WorkResult(
+        err = err,
+        result = res,
+        duration = time.Since(start),
+    )
 }()
 
 // Collect results - explicit field access
@@ -528,7 +902,7 @@ println("Position:", x, y)
 type Point (x, y float64)
 var points map[string]Point
 
-points["home"] = Point{1.234, 5.678}
+points["home"] = Point(1.234, 5.678)
 
 p := points["home"]
 px := p.0  // Compiles to p.X_0, same as p.x
@@ -571,7 +945,7 @@ m := map[string](int, string){
 ```go
 // Tuples and corresponding structs can convert
 type Point (x, y int)
-p := Point{3, 4}
+p := Point(3, 4)
 
 s := struct{ X_0, X_1 int }{X_0: 3, X_1: 4}
 p2 := Point(s)  // Struct to tuple conversion
@@ -583,7 +957,7 @@ c := Coord(p)  // OK: both are (int, int)
 // Single-element tuple conversion
 type ID (value int)
 var id ID = 42
-var num int = ID{100}
+var num int = ID(100)
 ```
 
 ### Zero Values
@@ -608,15 +982,19 @@ var w Wrapper  // Zero value: 0
    - Record mapping from named tuple field names to ordinals
    - Record mapping from numeric indices to ordinals (`v.0` → `v.X_0`)
    - Verify names don't conflict with reserved ordinals
+   - Handle kwargs (`=` syntax) vs struct literal (`:` syntax) distinction
 
 2. **Type Checking Phase**:
    - Convert all named field accesses to ordinal accesses
    - Convert all numeric index accesses to ordinal accesses
    - Verify structural compatibility for type conversions
+   - Transform function-style construction `T(args...)` to `T{args...}`
+   - Validate kwargs ordering and compatibility
 
 3. **Code Generation Phase**:
    - Generate standard struct definitions (only `X_0`, `X_1`, ... fields)
    - All field accesses converted to ordinal form
+   - Function-style construction compiled to struct literals
 
 4. **Debug Information**:
    - Optional: Preserve original naming information in debug symbols
@@ -668,6 +1046,8 @@ var _ fmt.Stringer = Pair{}
 4. **Code Clarity**: Named fields and numeric indices both available
 5. **Progressive Enhancement**: Optional feature, doesn't break existing code
 6. **Simple Semantics**: Tuples are just structs with convenient syntax
+7. **Flexible Construction**: Multiple construction styles (positional, named, kwargs)
+8. **Familiar Syntax**: Function-style construction similar to other languages
 
 ## Potential Issues and Solutions
 
@@ -720,6 +1100,20 @@ v0, v1, v2 := v.0, v.1, v.2
 - Aligns with Go's philosophy of explicitness
 - Users can choose to work with tuple values directly without extracting
 
+### Issue 5: Function-Style vs Struct Literal
+
+Two construction syntaxes may cause confusion.
+
+**Solution**: Clear guidelines:
+- Function-style `()`: Use for concise inline construction
+  - Positional: `Point(3, 4)` when order is obvious
+  - Kwargs: `Point(x = 3, y = 4)` when names matter
+  - Must specify all fields
+- Struct literal `{}`: Use for traditional Go style
+  - Allows partial initialization
+  - Supports `:` syntax for named fields
+  - More familiar to Go developers
+
 ## Specification Summary
 
 ### Key Design Decisions
@@ -734,7 +1128,11 @@ v0, v1, v2 := v.0, v.1, v.2
 
 5. **Single-Element Equivalence**: `(T)` and `(name T)` both degenerate to `T`
 
-6. **Construction**: Standard Go struct literal syntax (positional and named)
+6. **Construction Styles**:
+   - Struct literal: `T{...}` with `:` syntax (allows partial init)
+   - Function-style positional: `T(v1, v2, ...)` (all fields required)
+   - Function-style kwargs: `T(f1 = v1, f2 = v2, ...)` (all fields required, any order)
+   - No mixing of positional and kwargs in function-style
 
 7. **Structural Equivalence**: Same structure = convertible, regardless of names
 
@@ -742,7 +1140,31 @@ v0, v1, v2 := v.0, v.1, v.2
 
 9. **Reserved Fields**: `X_0`, `X_1`, ... are reserved
 
-Through explicit field access design, XGo's tuples provide a clean, unambiguous syntax that fits naturally with Go's philosophy while adding powerful multi-value composition capabilities.
+### Construction Syntax Summary
+
+```go
+type Point (x, y int)
+
+// Valid construction methods:
+
+// Struct literal style
+Point{3, 4}              // Positional
+Point{x: 3, y: 4}        // Named with : (any order)
+Point{x: 3}              // Partial init (y = 0)
+
+// Function-style
+Point(3, 4)              // Positional (all fields required)
+Point(y = 4, x = 3)      // Kwargs with = (all fields required, any order)
+
+// Invalid
+Point(x: 3, y: 4)        // ✗ Cannot use : in function-style
+Point(3, y = 4)          // ✗ Cannot mix positional and kwargs
+Point(x = 3)             // ✗ Function-style requires all fields
+```
+
+Through explicit field access design and flexible construction syntax, XGo's tuples provide a clean, unambiguous syntax that fits naturally with Go's philosophy while adding powerful multi-value composition capabilities.
+
+---
 
 * Proposal Draft: https://github.com/goplus/xgo/wiki/XGo-Tuple-Type-Proposal
 * Tuple Types Proposal for Go: https://github.com/golang/go/issues/64457
