@@ -2,6 +2,8 @@
 
 This proposal suggests allowing direct field access syntax (e.g., `v.field`) for map types in XGo, which would be equivalent to `v["field"]`. This syntax sugar would improve code readability and reduce verbosity when working with maps. Additionally, this proposal defines comma-ok propagation semantics for chained field access operations, enabling safe and ergonomic handling of uncertain data structures.
 
+**Core Principle**: `v.field` and `v["field"]` must have **identical behavior** in all contexts. This is pure syntax sugar with zero semantic differences.
+
 ## Background
 
 Currently in XGo (and Go), accessing map elements requires bracket notation:
@@ -29,6 +31,19 @@ Allow dot notation for map element access where the key is a valid identifier:
 m := map[string]int{"count": 42, "total": 100}
 value := m.count  // equivalent to m["count"]
 ```
+
+### Core Equivalence Principle
+
+**CRITICAL**: `v.field` is **pure syntax sugar** for `v["field"]`. They must behave identically in ALL contexts:
+
+- ✅ Function calls: `m.field()` ≡ `m["field"]()`
+- ✅ Type assertions: `m.field.(T)` ≡ `m["field"].(T)`
+- ✅ Chaining: `m.field.x.y` ≡ `m["field"]["x"]["y"]`
+- ✅ Channel operations: `(<-ch).field` ≡ `(<-ch)["field"]`
+- ✅ Assignments: `m.field = x` ≡ `m["field"] = x`
+- ✅ Any valid Go expression with `v["field"]` has an equivalent with `v.field`
+
+If `v["field"]` compiles and works in Go, then `v.field` must compile and work identically.
 
 ### Scope
 
@@ -79,6 +94,7 @@ name := v.name  // equivalent to v.(map[string]any)["name"]
 3. **Compile-time transformation**: `m.field` → `m["field"]` at compile time
 4. **No shadowing**: If a map type has actual methods/fields, those take precedence
 5. **Implicit type assertion for `any`**: `v.field` where `v` is of type `any` → `v.(map[string]any)["field"]`
+6. **Complete equivalence**: Any context where `v["field"]` is valid, `v.field` must also be valid with identical behavior
 
 ### Type Constraints
 
@@ -338,37 +354,59 @@ if !ok {
 
 ### Interaction with Type Assertions
 
-#### Type Assertion at the End
+Since `v.field` is pure syntax sugar for `v["field"]`, type assertions work **identically** to how they work with bracket notation.
 
-This is the primary use case - assert the final value's type:
+#### Type Assertion at Any Position
+
+Type assertions can appear at **any position** in the chain, just like with bracket notation:
 
 ```go
-// Supported and recommended
+// End of chain (most common)
 value, ok := data.user.age.(int)
-```
+// Equivalent to: data["user"]["age"].(int)
 
-#### Type Assertion in the Middle
-
-Type assertions in the middle of a chain are **not supported** in this proposal:
-
-```go
-// NOT SUPPORTED in this proposal
+// Middle of chain (fully supported, same as Go)
 value := data.user.(UserMap).profile.name
+// Equivalent to: data["user"].(UserMap)["profile"]["name"]
 
-// Instead, use explicit steps:
-user, ok := data.user.(UserMap)
+// Multiple type assertions
+value := data.config.(Config).settings.(Settings).theme.(string)
+// Equivalent to: data["config"].(Config)["settings"].(Settings)["theme"].(string)
+
+// With comma-ok on middle assertion
+user, ok := data.user.(UserType)
 if ok {
     name := user.profile.name
 }
 ```
 
-**Rationale**: Middle type assertions add significant complexity:
-- Unclear semantics for comma-ok propagation
-- Ambiguous error handling
-- Rare use case in practice
-- Can be easily expressed with explicit steps
+#### Complete Equivalence Examples
 
-This can be considered in a future proposal if demand emerges.
+```go
+// All these pairs are equivalent:
+
+// 1. Basic type assertion
+x := m.field.(string)
+x := m["field"].(string)
+
+// 2. Type assertion in middle
+x := m.a.(T).b.c
+x := m["a"].(T)["b"]["c"]
+
+// 3. Channel receive + field access
+x := (<-ch).field
+x := (<-ch)["field"]
+
+// 4. Function call result
+x := getMap().field
+x := getMap()["field"]
+
+// 5. Complex chaining
+x := (<-ch).field.(T).other.value.(int)
+x := (<-ch)["field"].(T)["other"]["value"].(int)
+```
+
+**Rule**: If you can write it with `v["field"]` in Go, you can write it with `v.field` in XGo with identical semantics.
 
 ### Rationale
 
@@ -634,6 +672,57 @@ func getUserProfile(userID string) (map[string]any, error) {
 }
 ```
 
+### Use Case 7: Type Assertion in Middle of Chain
+
+```go
+// Define custom types for structured data
+type UserData struct {
+    Profile map[string]any
+    Settings map[string]any
+}
+
+type Config struct {
+    Users map[string]UserData
+}
+
+var data any = loadConfig()
+
+// Type assert to Config in the middle, then continue with field access
+// This is equivalent to: data["config"].(Config)["users"]["alice"]["profile"]["name"]
+name := data.config.(Config).users.alice.profile.name
+
+// With comma-ok for safety
+if name, ok := data.config.(Config).users.alice.profile.name.(string); ok {
+    fmt.Println("User name:", name)
+}
+```
+
+### Use Case 8: Channel Operations
+
+```go
+// Channel of maps
+ch := make(chan map[string]any)
+
+go func() {
+    ch <- map[string]any{
+        "event": "user_login",
+        "data": map[string]any{
+            "user_id": "123",
+            "timestamp": time.Now(),
+        },
+    }
+}()
+
+// Receive and access in one expression
+// Equivalent to: (<-ch)["data"]["user_id"]
+userID := (<-ch).data.user_id
+
+// With comma-ok
+if userID, ok := (<-ch).data.user_id.(string); ok {
+    fmt.Println("User logged in:", userID)
+}
+```
+
 ## Benefits
 
 ### For Basic Field Access
@@ -642,6 +731,7 @@ func getUserProfile(userID string) (map[string]any, error) {
 2. **Reduced Verbosity**: Less typing, fewer quotes and brackets
 3. **Consistency with Structs**: Maps used as data containers have syntax similar to structs
 4. **Better for DSLs**: Improves ergonomics when using maps for configuration or data description
+5. **Complete Go Compatibility**: Works in all contexts where bracket notation works
 
 ### For Comma-ok Propagation
 
@@ -707,6 +797,7 @@ No migration needed. Developers can:
 - Transform to bracket notation in the AST
 - Validate that field names are valid identifiers
 - Recognize comma-ok form and generate appropriate short-circuit logic
+- Ensure all contexts that work with `v["field"]` also work with `v.field`
 
 ### Type Checker
 
@@ -716,6 +807,7 @@ No migration needed. Developers can:
 - For comma-ok form: validate complete expression chain
 - Track intermediate types through chain for proper type assertions
 - Provide clear error messages for invalid usage
+- Ensure type assertion can appear at any position in the chain
 
 ### Code Generation
 
@@ -757,6 +849,28 @@ age, ok := data.(map[string]any)["user"].(map[string]any)["age"].(int)
 // Go evaluates left-to-right with short-circuit on failure
 ```
 
+#### Type Assertion in Middle
+```go
+// Source (fully supported - same as Go with brackets)
+name := data.config.(Config).users.alice.name
+
+// Transformed to
+name := data["config"].(Config)["users"]["alice"]["name"]
+
+// This works in Go, so it works here
+```
+
+#### Channel Operations
+```go
+// Source (fully supported - same as Go with brackets)
+value := (<-ch).field
+
+// Transformed to
+value := (<-ch)["field"]
+
+// This works in Go, so it works here
+```
+
 #### Without Comma-ok (May Panic)
 ```go
 // Source
@@ -774,6 +888,7 @@ name := data.(map[string]any)["user"].(map[string]any)["name"]
 - No closures or helper functions
 - Zero performance overhead
 - Leverages existing Go type checker and code generator
+- **Must support all contexts that work with `v["field"]`**
 
 ### Error Messages
 
@@ -794,13 +909,19 @@ _ = v.field
 value, ok := v.field  
 // No panic, ok == false
 
-// Chain error
-type Data struct {
-    users map[string]any
+// Type assertion in middle (fully supported)
+type UserData struct {
+    Name string
 }
-d := Data{users: make(map[string]any)}
-_ = d.users.field
-// No error - d.users is a map, field access is valid
+var data any = map[string]any{"user": "not UserData"}
+_ = data.user.(UserData).Name
+// Runtime panic: interface conversion (same as with brackets)
+
+// Safe version:
+user, ok := data.user.(UserData)
+if ok {
+    fmt.Println(user.Name)
+}
 ```
 
 ### Performance Considerations
@@ -867,27 +988,7 @@ value := v.count  // Should this work? What type is returned?
 - Keeps implementation simple
 - Users needing specific types can be explicit
 
-### 2. Type assertion in the middle of chains?
-
-**Question**: Should this be supported?
-
-```go
-value := data.user.(UserMap).profile.name
-```
-
-**Options**:
-- **A**: Not supported (current proposal) - Use explicit steps
-- **B**: Supported - Add complex propagation rules
-
-**Recommendation**: Option A - Defer to future proposal.
-
-**Rationale**:
-- Rare use case
-- Adds significant complexity
-- Can be expressed with explicit steps
-- Can be added later without breaking changes
-
-### 3. Tooling preferences?
+### 2. Tooling preferences?
 
 **Question**: Should gofmt, linters have opinions on when to use dot vs bracket?
 
@@ -898,7 +999,7 @@ Possible linter rules:
 - Prefer bracket notation for computed keys
 - Flag mixed styles in same scope
 
-### 4. Distinguishing failure types in comma-ok?
+### 3. Distinguishing failure types in comma-ok?
 
 **Question**: Should users be able to distinguish between "key doesn't exist" and "type assertion failed"?
 
@@ -923,26 +1024,6 @@ value, ok := data.missing.field
 - Simple to use
 - Users needing details can use explicit steps
 - Adding error would break pattern consistency
-
-### 5. Future generalization to other operations?
-
-**Question**: Should comma-ok propagation extend beyond field access?
-
-```go
-// Chained map access with bracket notation?
-value, ok := m["a"]["b"]["c"]
-
-// Mixed with channel operations?
-value, ok := (<-ch).field.(string)
-```
-
-**Recommendation**: Current proposal focuses on field access. Design allows future extension but doesn't require it.
-
-**Rationale**:
-- Start with clear, focused feature
-- Can evaluate other operations based on user feedback
-- Field access is highest-value use case
-- Architecture supports future extensions
 
 ## Alternatives Considered
 
@@ -1040,6 +1121,22 @@ Split this into two proposals:
 
 **Decision**: Rejected - Keep unified but well-structured
 
+### 7. Restrict Type Assertions to End Only
+
+Only allow type assertions at the end of chains, disallow in the middle.
+
+**Pros**:
+- Simpler to implement
+- Simpler to explain
+
+**Cons**:
+- **Breaks equivalence with `v["field"]`** - Go allows `v["field"].(T)["other"]`
+- Inconsistent with Go behavior
+- Reduces flexibility
+- Users would be confused why `m["a"].(T)["b"]` works but `m.a.(T).b` doesn't
+
+**Decision**: Rejected - **Violates core principle of equivalence with bracket notation**
+
 ## Conclusion
 
 Adding dot notation for map access with comma-ok support is a high-value, low-risk enhancement that:
@@ -1051,11 +1148,13 @@ Adding dot notation for map access with comma-ok support is a high-value, low-ri
 ✅ **Zero Runtime Overhead**: Direct AST transformation, no closures or helpers
 ✅ **Aligns with Modern Languages**: Matches developer expectations
 ✅ **Solves Real Problems**: Perfect for JSON, APIs, and dynamic data
+✅ **Complete Go Equivalence**: `v.field` ≡ `v["field"]` in ALL contexts
 
 The features work together synergistically:
 - Field access syntax provides clean notation
 - Go's native comma-ok chains provide safe traversal
 - Combined, they eliminate boilerplate for common use cases
+- **Perfect equivalence** with bracket notation eliminates surprises
 
 The proposal is carefully designed to:
 - Leverage existing Go semantics (no new runtime behavior)
@@ -1063,6 +1162,9 @@ The proposal is carefully designed to:
 - Avoid surprising behavior
 - Enable gradual adoption
 - Support future extensions
+- **Preserve complete behavioral equivalence with `v["field"]`**
+
+**Core Principle Satisfied**: Any expression that works with `v["field"]` in Go will work identically with `v.field` in XGo. This is pure syntax sugar with zero semantic differences.
 
 **Implementation impact**: Extremely low risk, high reward
 - Simple AST transformation during parsing
@@ -1071,6 +1173,7 @@ The proposal is carefully designed to:
 - Leverages existing Go type checker and compiler
 - Clear error messages
 - Minimal compiler changes
+- **No special cases or restrictions beyond those that apply to `v["field"]`**
 
 This proposal positions XGo as a more productive language for modern development workflows while maintaining its core values of simplicity, clarity, and compatibility with Go's proven design patterns.
 
