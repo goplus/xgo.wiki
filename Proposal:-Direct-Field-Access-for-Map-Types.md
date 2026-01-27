@@ -149,7 +149,7 @@ var v any = someValue
 value, ok := v.field
 
 // Transformed to (conceptually)
-func() (interface{}, bool) {
+func() (any, bool) {
     m, ok := v.(map[string]any)
     if !ok {
         return nil, false
@@ -208,7 +208,7 @@ m2 := map[string]int{"key": 1}
 _ = m2.invalid-name  // Error: "invalid-name" is not a valid identifier
 
 var v any = "not a map"
-_ = v.field  // Runtime panic: interface conversion: interface {} is string, not map[string]interface {}
+_ = v.field  // Runtime panic: interface conversion: any is string, not map[string]any
 
 // Safe alternative using comma-ok:
 value, ok := v.field  // No panic, ok == false
