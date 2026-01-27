@@ -1073,3 +1073,5 @@ The proposal is carefully designed to:
 - Minimal compiler changes
 
 This proposal positions XGo as a more productive language for modern development workflows while maintaining its core values of simplicity, clarity, and compatibility with Go's proven design patterns.
+
+Draft: https://github.com/goplus/xgo/wiki/XGo-Proposal:-Map-Field-Access-with-Comma%E2%80%90ok-Propagation
