@@ -12,7 +12,7 @@ For domain text literals with arguments:
 
 ```go
 domainTag`> arg1, arg2, ...
-  text content
+text content
 `
 ```
 
