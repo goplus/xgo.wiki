@@ -36,42 +36,66 @@ This provides the most flexible type for an empty map, allowing you to add any s
 
 ## Map Operations
 
+### Getting Map Length
+
+You can get the number of elements in a map using the `len` function:
+
+```go
+a := {"a": 1, "b": 2, "c": 3}
+echo len(a)  // Output: 3
+```
+
 ### Accessing Elements
 
-```go
-m := {"name": "Alice", "age": 30}
-name := m["name"]  // "Alice"
-```
-
-### Adding Elements
+You can access map elements using the `[]` operator with a key:
 
 ```go
-m := {"count": 1}
-m["new"] = 3        // Add new key-value pair
-```
-
-### Updating Elements
-
-```go
-m := {"count": 1}
-m["count"] = 2      // Update existing value
-```
-
-### Deleting Elements
-
-```go
-m := {"a": 1, "b": 2}
-delete(m, "a")      // Remove key "a"
+a := {"name": "Alice", "age": 25}
+echo a["name"]  // Output: Alice
 ```
 
 ### Checking Key Existence
 
+To check if a key exists in the map, use the two-value assignment form. The second value is a boolean indicating whether the key exists:
+
 ```go
-m := {"active": true}
-value, exists := m["active"]
-if exists {
-    // key exists
+a := {"a": 1, "b": 0}
+
+// Method 1: Using two return values
+v, ok := a["c"]
+echo v, ok  // Output: 0 false (0 is the default value, false means key doesn't exist)
+
+v, ok = a["b"]
+echo v, ok  // Output: 0 true (0 is the actual value, true means key exists)
+
+// Method 2: Direct conditional check
+if v, ok := a["c"]; ok {
+    echo "Found:", v
+} else {
+    echo "Not found"
 }
+// Output: Not found
+```
+
+### Adding and Updating Elements
+
+You can add new elements or update existing ones using the `[]` operator:
+
+```go
+a := {"a": 1, "b": 0}
+a["c"] = 100  // Add new element
+a["b"] = 200  // Update existing element
+echo a  // Output: map[a:1 b:200 c:100]
+```
+
+### Deleting Elements
+
+Use the `delete` function to remove elements from a map:
+
+```go
+a := {"a": 1, "b": 0, "c": 100}
+delete(a, "b")
+echo a  // Output: map[a:1 c:100]
 ```
 
 ### Iterating Over Maps
@@ -96,13 +120,6 @@ for value in m {
 }
 ```
 
-### Getting Map Length
-
-```go
-m := {"a": 1, "b": 2, "c": 3}
-length := len(m)  // 3
-```
-
 ## Common Patterns
 
 ### Configuration Maps
@@ -119,7 +136,7 @@ config := {
 
 ```go
 counts := {}
-for _, item in items {
+for item in items {
     counts[item] = counts[item] + 1
 }
 ```
