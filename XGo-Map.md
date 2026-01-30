@@ -19,24 +19,20 @@ d := {}                         // map[string]any
 
 XGo automatically infers the complete map type `map[KeyType]ValueType` based on the literal syntax and values provided.
 
-#### Key Type Inference
+#### Type Inference Rules
 
-When using the `{}` syntax, the key type is always inferred as `string`.
+Both `KeyType` and `ValueType` follow the same inference rules:
 
-#### Value Type Inference
+1. **All elements have the same type**: The type is that common type. Note that untyped literals (such as untyped integers and untyped floats) follow Go's conversion rules - untyped values can be implicitly converted to a common type when compatible (e.g., untyped integer literals like `1` can be converted to `float64` when mixed with untyped float literals like `3.4`)
+2. **Not all elements have the same type**: The type is `any` (which can hold any value)
 
-The value type is determined by analyzing all values in the map literal:
+#### Empty Map Special Case
 
-1. **Empty map**: Inferred as `any` (the most flexible type)
-2. **All values have the same type**: The value type is that common type
-3. **Values have compatible untyped literals**: The value type is determined by the untyped literal conversion rules (e.g., untyped integers like `1` can be converted to `float64` when appearing with untyped floats like `3.4`)
-4. **Values have incompatible types**: The value type is `any` (which can hold any value)
+The empty map literal `{}` is a special case:
+- `KeyType` is inferred as `string`
+- `ValueType` is inferred as `any`
 
-The inference algorithm finds the most specific type that can accommodate all values in the literal, preferring concrete types over `any` when possible.
-
-### Key Type
-
-All map literals using the `{}` syntax have `string` keys.
+This provides the most flexible type for an empty map, allowing you to add any string-keyed values dynamically.
 
 ## Map Operations
 
@@ -80,10 +76,23 @@ if exists {
 
 ### Iterating Over Maps
 
+XGo provides two forms of `for in` loop for iterating over maps:
+
+#### Iterate Over Keys and Values
+
 ```go
 m := {"x": 10, "y": 20, "z": 30}
-for key, value := range m {
-    println(key, value)
+for key, value in m {
+    echo key, value
+}
+```
+
+#### Iterate Over Values Only
+
+```go
+m := {"x": 10, "y": 20, "z": 30}
+for value in m {
+    echo value
 }
 ```
 
@@ -92,82 +101,6 @@ for key, value := range m {
 ```go
 m := {"a": 1, "b": 2, "c": 3}
 length := len(m)  // 3
-```
-
-## Examples
-
-### Homogeneous Integer Values
-
-```go
-scores := {"math": 95, "english": 88, "science": 92}
-// Type: map[string]int
-```
-
-### Homogeneous Float Values
-
-```go
-prices := {"apple": 1.5, "banana": 0.8, "orange": 2.0}
-// Type: map[string]float64
-```
-
-### Mixed Untyped Numeric Literals
-
-```go
-measurements := {"count": 10, "average": 7.5}
-// Type: map[string]float64 (untyped int literal converted to float64)
-```
-
-### Homogeneous String Values
-
-```go
-labels := {"title": "Hello", "subtitle": "World"}
-// Type: map[string]string
-```
-
-### Homogeneous Boolean Values
-
-```go
-flags := {"debug": true, "verbose": false}
-// Type: map[string]bool
-```
-
-### Mixed Typed Values
-
-```go
-var x int = 10
-mixed := {"a": x, "b": 3.4}
-// Type: map[string]any (typed int and untyped float are incompatible)
-```
-
-### Heterogeneous Types
-
-```go
-person := {
-    "name": "Bob",
-    "age": 25,
-    "active": true,
-}
-// Type: map[string]any
-```
-
-### Empty Maps
-
-```go
-config := {}
-config["debug"] = true
-config["timeout"] = 30
-config["server"] = "localhost"
-// Type: map[string]any
-```
-
-### Nested Maps
-
-```go
-data := {
-    "user": {"name": "Alice", "id": 123},
-    "settings": {"theme": "dark", "notifications": true},
-}
-// Type: map[string]any
 ```
 
 ## Common Patterns
@@ -186,7 +119,7 @@ config := {
 
 ```go
 counts := {}
-for _, item := range items {
+for _, item in items {
     counts[item] = counts[item] + 1
 }
 ```
