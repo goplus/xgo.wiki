@@ -20,6 +20,10 @@ content
 
 The `!` suffix forces error handling, causing a panic if parsing fails—useful for literals you expect to always be valid.
 
+## Design Inspiration
+
+This syntax is inspired by **Markdown's code blocks**. Just as Markdown uses triple backticks with a language identifier (` ```json`) to denote code blocks in a specific language, XGo's domain-specific literals use a similar pattern—a tag followed by backticks—to embed domain-specific content directly in your code. This familiar syntax makes the feature intuitive for developers already comfortable with Markdown while bringing the same clarity and language-specific semantics to your programming workflow.
+
 ## Core Benefits
 
 - **Type Safety**: Catch errors at compile time rather than runtime
@@ -35,8 +39,8 @@ A grammar-based alternative to regular expressions that emphasizes clarity and c
 
 ```go
 grammar := tpl`
-  expr = term % ("+" | "-")
-  term = INT % ("*" | "/")
+expr = term % ("+" | "-")
+term = INT % ("*" | "/")
 `!
 
 result := grammar.parseExpr("10+5*2", nil)
@@ -51,9 +55,9 @@ Parse and validate JSON structures inline:
 
 ```go
 config := json`{
-  "server": "localhost",
-  "port": 8080,
-  "features": ["auth", "logging"]
+	"server": "localhost",
+	"port": 8080,
+	"features": ["auth", "logging"]
 }`!
 
 echo config.port  // Type-safe access
@@ -65,12 +69,12 @@ Work with XML documents directly:
 
 ```go
 doc := xml`
-  <configuration>
-    <database>
-      <host>localhost</host>
-      <port>5432</port>
-    </database>
-  </configuration>
+<configuration>
+	<database>
+		<host>localhost</host>
+		<port>5432</port>
+	</database>
+</configuration>
 `!
 ```
 
@@ -80,9 +84,9 @@ Define tabular data inline:
 
 ```go
 data := csv`
-  name,age,city
-  Alice,30,NYC
-  Bob,25,SF
+name,age,city
+Alice,30,NYC
+Bob,25,SF
 `!
 ```
 
@@ -94,12 +98,12 @@ Embed HTML with proper parsing (requires `golang.org/x/net/html`):
 import "golang.org/x/net/html"
 
 page := html`
-  <html>
-    <body>
-      <h1>Welcome</h1>
-      <p>Domain-specific literals in action</p>
-    </body>
-  </html>
+<html>
+	<body>
+		<h1>Welcome</h1>
+		<p>Domain-specific literals in action</p>
+	</body>
+</html>
 `!
 ```
 
@@ -111,7 +115,7 @@ Define regex patterns with improved readability:
 pattern := regexp`^[a-z]+\[[0-9]+\]$`!
 
 if pattern.matchString("item[42]") {
-  echo "Match found"
+	echo "Match found"
 }
 ```
 
@@ -136,15 +140,15 @@ Extend XGo with your own domain-specific languages by implementing a package wit
 package sql
 
 type Query struct {
-  text string
+	text string
 }
 
 func New(query string) (*Query, error) {
-  // Validate and parse SQL
-  if err := validateSQL(query); err != nil {
-    return nil, err
-  }
-  return &Query{text: query}, nil
+	// Validate and parse SQL
+	if err := validateSQL(query); err != nil {
+		return nil, err
+	}
+	return &Query{text: query}, nil
 }
 ```
 
@@ -154,9 +158,9 @@ func New(query string) (*Query, error) {
 import "myproject/sql"
 
 query := sql`
-  SELECT id, name, email 
-  FROM users 
-  WHERE active = true
+SELECT id, name, email 
+FROM users 
+WHERE active = true
 `!
 ```
 
@@ -175,7 +179,7 @@ Without the `!` suffix, domain literals return an error that you can handle:
 ```go
 query, err := sql`SELECT * FROM ${table}`
 if err != nil {
-  return fmt.Errorf("invalid query: %w", err)
+	return fmt.Errorf("invalid query: %w", err)
 }
 ```
 
