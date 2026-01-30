@@ -27,10 +27,18 @@ var t2 (int, string) = t1  // ✓ OK: same structure
 type Point (x, y int)      // Definition: function-like syntax
 type Coord (a, b int)
 
-var pt Point = Point(3, 4)  // Initialization: function-like call syntax
-var cd Coord = Coord(pt)    // Type conversion: same function-like syntax!
+// Tuple initialization has two equivalent forms:
+// Form 1: positional arguments (like function calls)
+var pt1 Point = Point(3, 4)
 
-// Notice: Point(3, 4) creates a tuple, Coord(pt) converts types
+// Form 2: named arguments (explicit field names)
+var pt2 Point = Point(x = 3, y = 4)
+
+// Both forms use function-call syntax
+// Type conversion: same function-like syntax!
+var cd Coord = Coord(pt1)    // Positional conversion
+
+// Notice: Point(3, 4) creates a tuple, Coord(pt1) converts types
 // Both use identical syntax pattern - no new syntax to learn
 ```
 
@@ -46,9 +54,16 @@ type Coord struct {
     X, Y int
 }
 
-var pt Point = Point{3, 4}        // Initialization: requires curly brace syntax
-var cd Coord = pt                 // ✗ Error: different types
-var cd Coord = Coord{pt.X, pt.Y}  // Conversion: still uses curly brace syntax
+// Struct initialization also has two equivalent forms:
+// Form 1: positional arguments
+var pt1 Point = Point{3, 4}
+
+// Form 2: named fields (explicit field names)
+var pt2 Point = Point{X: 3, Y: 4}
+
+// Type conversion still requires explicit field access
+var cd Coord = pt1                 // ✗ Error: different types
+var cd Coord = Coord{pt1.X, pt1.Y} // Positional conversion
 
 // Struct requires learning the {field: value} syntax separately
 // No unified pattern across initialization and conversion
@@ -70,7 +85,7 @@ In contrast, struct field names are fully preserved at runtime, which enables st
 
 In XGo's design philosophy, **tuple does not encourage objectification**, meaning it's not recommended to add methods to tuples. This aligns with tuple's positioning as a simple data container—it should remain lightweight and simple, avoiding the burden of excessive behavioral logic.
 
-If methods are genuinely needed for a data structure, XGo recommends using [[classfile](https://claude.ai/chat/classfile.md)](classfile.md) to achieve more complete object-oriented features.
+If methods are genuinely needed for a data structure, XGo recommends using [[[classfile](https://claude.ai/chat/classfile.md)](https://claude.ai/chat/classfile.md)](classfile.md) to achieve more complete object-oriented features.
 
 ## Practical Application Limitations
 
@@ -82,7 +97,7 @@ More broadly, almost all **functionalities that depend on reflect must use struc
 
 An important consideration when choosing between tuple and struct is their position in **XGo's recommended syntax set (XGo MiniSpec)**. Tuple is included in the XGo MiniSpec, while struct is not.
 
-This design choice reflects XGo's philosophy that **tuple combined with [[classfile](https://claude.ai/chat/classfile.md)](classfile.md) can completely replace all scenarios where struct is used in Go**. The combination provides:
+This design choice reflects XGo's philosophy that **tuple combined with [[[classfile](https://claude.ai/chat/classfile.md)](https://claude.ai/chat/classfile.md)](classfile.md) can completely replace all scenarios where struct is used in Go**. The combination provides:
 - Tuple for lightweight data containers and function return values
 - Classfile for complex types requiring encapsulation, methods, and object-oriented features
 
