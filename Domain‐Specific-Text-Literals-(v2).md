@@ -16,7 +16,7 @@ result := domainTag`content`
 
 ```go
 result := domainTag`> param1, param2
-  content
+content
 `
 ```
 
