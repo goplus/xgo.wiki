@@ -1,5 +1,3 @@
-# Domain-Specific Text Literals
-
 XGo's domain-specific text literals provide a powerful way to embed specialized languages directly into your code with full syntax highlighting and type safety. This feature bridges the gap between general-purpose programming and domain-specific needs, making your code more expressive and maintainable.
 
 ## Overview
