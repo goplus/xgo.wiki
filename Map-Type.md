@@ -53,11 +53,9 @@ ages[2] = "Bob"
 echo ages  // Output: map[1:Alice 2:Bob]
 
 // Create a map with complex key types
-type Point struct {
-    x, y int
-}
+type Point (x, y int)
 positions := make(map[Point]string)
-positions[Point{0, 0}] = "origin"
+positions[(0, 0)] = "origin"
 ```
 
 #### Pre-allocating Capacity
@@ -70,7 +68,7 @@ largeMap := make(map[string]int, 100)
 
 // This doesn't limit the map size, but helps reduce allocations
 for i := 0; i < 150; i++ {
-    largeMap[fmt.Sprintf("key%d", i)] = i
+    largeMap["key${i}"] = i
 }
 ```
 
