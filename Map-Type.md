@@ -364,6 +364,17 @@ for name, age in ages {
 }
 ```
 
+#### Iterate Over Keys Only
+
+To iterate over just the keys, you can use the blank identifier `_` for the value part.
+
+```go
+m := {"x": 10, "y": 20, "z": 30}
+for key, _ in m {
+    echo key
+}
+```
+
 #### Iterate Over Values Only
 
 ```go
@@ -446,7 +457,7 @@ func getCachedData(key string) []byte {
     if data, ok := cache[key]; ok {
         return data
     }
-    
+
     data := fetchData(key)
     cache[key] = data
     return data
