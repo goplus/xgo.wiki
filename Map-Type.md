@@ -416,12 +416,6 @@ echo "User:", userName, "(", userID, ")"
 ### Counting Occurrences
 
 ```go
-// Using map literal
-counts := {}
-for item in items {
-    counts[item] = counts[item] + 1
-}
-
 // Using make with pre-allocated capacity
 wordCounts := make(map[string]int, 1000)
 for word in words {
@@ -439,14 +433,7 @@ statusCodes := {
     "error": 500,
 }
 
-code := statusCodes.ok
-echo code  // Output: 200
-
-// Type-safe lookup with make
-httpStatus := make(map[int]string)
-httpStatus[200] = "OK"
-httpStatus[404] = "Not Found"
-httpStatus[500] = "Internal Server Error"
+echo statusCodes.ok  // Output: 200
 ```
 
 ### Caching
@@ -504,17 +491,3 @@ for category, items in groups {
 2. **Avoid frequent reallocations**: Maps grow dynamically, but pre-allocation prevents repeated internal resizing
 3. **Use appropriate key types**: Simple types (int, string) as keys are more efficient than complex structs
 4. **Consider zero values**: Accessing non-existent keys returns zero values, which can be useful for counters
-
-```go
-// Good: Pre-allocated for known size
-cache := make(map[string]Data, 10000)
-
-// Less efficient: Grows dynamically
-cache := {}  // or make(map[string]Data)
-
-// Efficient counter pattern (zero value is 0)
-counts := make(map[string]int)
-for word in words {
-    counts[word]++  // No need to check existence
-}
-```
