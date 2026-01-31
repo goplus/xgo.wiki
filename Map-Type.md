@@ -12,6 +12,7 @@ In XGo, you can create maps using curly braces `{}`:
 a := {"Hello": 1, "xsw": 3}     // map[string]int
 b := {"Hello": 1, "xsw": 3.4}   // map[string]float64
 c := {"Hello": 1, "xsw": "XGo"} // map[string]any
+e := {1: "one", 2: "two"}       // map[int]string
 d := {}                         // map[string]any
 ```
 
@@ -19,11 +20,10 @@ You can also explicitly specify the map type to override automatic type inferenc
 
 ```go
 var a map[string]float64 = {"Hello": 1, "xsw": 3}  // Values converted to float64
-var b map[int]string = {1: "one", 2: "two"}        // Non-string keys
 var c map[string]any = {"x": 1, "y": "text"}       // Explicit any type
 ```
 
-When a type is explicitly declared, the literal values are converted to match the declared type (following Go's type conversion rules).
+When a type is explicitly declared, the literal values are converted to match the declared type.
 
 #### Automatic Type Inference
 
