@@ -88,35 +88,34 @@ The capacity hint doesn't limit the map's size but helps the runtime allocate me
 
 **Use map literals** (`{}`) when:
 - You have initial data to populate
-- You want automatic type inference
-- The empty map type `map[string]any` is acceptable
+- You want automatic type inference for convenience
 - You prefer concise, readable code
 
+**Use map literals with explicit type** (`var m map[K]V = {}`) when:
+- You have initial data with a specific type requirement
+- You need type safety while keeping syntax concise
+- You want to ensure value types are converted correctly
+
 **Use `make`** when:
-- You need a specific key type (not string)
-- You need a specific value type for an empty map
+- You're creating an empty map and plan to add elements later
 - You want to pre-allocate capacity for performance
-- You prefer explicit type specification
-- Working with standard Go code patterns
+- You prefer the traditional Go style
+- Working with codebases that consistently use `make`
 
 ```go
-// Literal - quick and convenient
+// Literal with auto inference - quick and convenient
 config := {"host": "localhost", "port": 8080}
 
-// Literal with explicit type - type safety with convenience
+// Literal with explicit type - type safety with initial data
 var settings map[string]int = {"timeout": 30, "retries": 3}
+var userIDs map[int]string = {1001: "Alice", 1002: "Bob"}
 
-// make - explicit type control
-var options = make(map[string]int)
+// make - empty map with planned additions
+options := make(map[string]int)
 options["timeout"] = 30
 options["retries"] = 3
 
-// make - non-string keys
-userIDs := make(map[int]string)
-userIDs[1001] = "Alice"
-userIDs[1002] = "Bob"
-
-// make - performance optimization
+// make - performance optimization with capacity
 largeCache := make(map[string][]byte, 10000)
 ```
 
