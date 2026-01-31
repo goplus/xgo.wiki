@@ -1,8 +1,12 @@
+# Map Type
+
 XGo provides a concise syntax for working with maps. Maps are key-value data structures that allow you to store and retrieve values using keys.
 
-## Map Literal Syntax
+## Creating Maps
 
-### Creating Maps
+XGo provides two ways to create maps: using map literals for quick initialization with data, and using the `make` function for more control over map types and capacity.
+
+### Map Literal Syntax
 
 In XGo, you can create maps using curly braces `{}`:
 
@@ -13,24 +17,99 @@ c := {"Hello": 1, "xsw": "XGo"} // map[string]any
 d := {}                         // map[string]any
 ```
 
-### Automatic Type Inference
+#### Automatic Type Inference
 
 XGo automatically infers the complete map type `map[KeyType]ValueType` based on the literal syntax and values provided.
 
-#### Type Inference Rules
+**Type Inference Rules**
 
 Both `KeyType` and `ValueType` follow the same inference rules:
 
 1. **All elements have the same type**: The type is that common type. Note that untyped literals (such as untyped integers and untyped floats) follow Go's conversion rules - untyped values can be implicitly converted to a common type when compatible (e.g., untyped integer literals like `1` can be converted to `float64` when mixed with untyped float literals like `3.4`)
 2. **Not all elements have the same type**: The type is `any` (which can hold any value)
 
-#### Empty Map Special Case
+**Empty Map Special Case**
 
 The empty map literal `{}` is a special case:
 - `KeyType` is inferred as `string`
 - `ValueType` is inferred as `any`
 
 This provides the most flexible type for an empty map, allowing you to add any string-keyed values dynamically.
+
+### Creating Maps with `make`
+
+While map literals are convenient for initializing maps with data, XGo also supports the standard `make` function for creating maps, particularly when you need more control over the map type or capacity.
+
+#### Basic `make` Syntax
+
+```go
+// Create an empty map with specific types
+m := make(map[string]int)
+m["count"] = 42
+echo m  // Output: map[count:42]
+
+// Create a map with non-string keys
+ages := make(map[int]string)
+ages[1] = "Alice"
+ages[2] = "Bob"
+echo ages  // Output: map[1:Alice 2:Bob]
+
+// Create a map with complex key types
+type Point struct {
+    x, y int
+}
+positions := make(map[Point]string)
+positions[Point{0, 0}] = "origin"
+```
+
+#### Pre-allocating Capacity
+
+For performance optimization, you can specify an initial capacity hint:
+
+```go
+// Create a map with initial capacity for ~100 elements
+largeMap := make(map[string]int, 100)
+
+// This doesn't limit the map size, but helps reduce allocations
+for i := 0; i < 150; i++ {
+    largeMap[fmt.Sprintf("key%d", i)] = i
+}
+```
+
+The capacity hint doesn't limit the map's size but helps the runtime allocate memory more efficiently when you know approximately how many elements you'll add.
+
+#### When to Use `make` vs Literals
+
+**Use map literals** (`{}`) when:
+- You have initial data to populate
+- You want automatic type inference
+- The empty map type `map[string]any` is acceptable
+- You prefer concise, readable code
+
+**Use `make`** when:
+- You need a specific key type (not string)
+- You need a specific value type for an empty map
+- You want to pre-allocate capacity for performance
+- You prefer explicit type specification
+- Working with standard Go code patterns
+
+```go
+// Literal - quick and convenient
+config := {"host": "localhost", "port": 8080}
+
+// make - explicit type control
+var settings map[string]int = make(map[string]int)
+settings["timeout"] = 30
+settings["retries"] = 3
+
+// make - non-string keys
+userIDs := make(map[int]string)
+userIDs[1001] = "Alice"
+userIDs[1002] = "Bob"
+
+// make - performance optimization
+largeCache := make(map[string][]byte, 10000)
+```
 
 ## Map Operations
 
@@ -41,6 +120,10 @@ You can get the number of elements in a map using the `len` function:
 ```go
 a := {"a": 1, "b": 2, "c": 3}
 echo len(a)  // Output: 3
+
+b := make(map[string]int)
+b["x"] = 10
+echo len(b)  // Output: 1
 ```
 
 ### Accessing Elements
@@ -54,6 +137,11 @@ The traditional way to access map elements is using the `[]` operator with a key
 ```go
 a := {"name": "Alice", "age": 25}
 echo a["name"]  // Output: Alice
+
+// Works with any key type
+m := make(map[int]string)
+m[42] = "answer"
+echo m[42]  // Output: answer
 ```
 
 #### Field Access Notation
@@ -83,6 +171,7 @@ echo config["port"]
 - Keys are computed at runtime
 - Keys contain special characters, spaces, or start with digits
 - You need explicit compatibility with standard Go
+- Working with non-string key types
 
 ```go
 // Field notation - clean and readable
@@ -95,6 +184,11 @@ keyName := "name"
 echo user[keyName]           // Dynamic key
 echo user["first-name"]      // Key with hyphen
 echo user["2024-score"]      // Key starting with digit
+
+// Bracket notation - required for non-string keys
+scores := make(map[int]float64)
+scores[1] = 95.5
+echo scores[1]  // Must use bracket notation
 ```
 
 ##### Nested Access
@@ -228,6 +322,12 @@ a["c"] = 100
 a.d = 200
 
 echo a  // Output: map[a:1 b:0 c:100 d:200]
+
+// Works with maps created by make too
+m := make(map[string]int)
+m["x"] = 10
+m.y = 20
+echo m  // Output: map[x:10 y:20]
 ```
 
 ### Deleting Elements
@@ -238,6 +338,13 @@ Use the `delete` function to remove elements from a map:
 a := {"a": 1, "b": 0, "c": 100}
 delete(a, "b")
 echo a  // Output: map[a:1 c:100]
+
+// Works with any key type
+m := make(map[int]string)
+m[1] = "one"
+m[2] = "two"
+delete(m, 1)
+echo m  // Output: map[2:two]
 ```
 
 ### Iterating Over Maps
@@ -250,6 +357,14 @@ XGo provides two forms of `for in` loop for iterating over maps:
 m := {"x": 10, "y": 20, "z": 30}
 for key, value in m {
     echo key, value
+}
+
+// Works with any map type
+ages := make(map[string]int)
+ages["Alice"] = 30
+ages["Bob"] = 25
+for name, age in ages {
+    echo name, "is", age, "years old"
 }
 ```
 
@@ -267,6 +382,7 @@ for value in m {
 ### Configuration Maps
 
 ```go
+// Using literals for initial configuration
 config := {
     "host": "localhost",
     "port": 8080,
@@ -275,6 +391,11 @@ config := {
 
 // Access with field notation
 echo "Connecting to", config.host, "on port", config.port
+
+// Using make for type-safe configuration
+settings := make(map[string]int)
+settings["maxConnections"] = 100
+settings["timeout"] = 30
 ```
 
 ### Processing JSON Responses
@@ -299,15 +420,23 @@ echo "User:", userName, "(", userID, ")"
 ### Counting Occurrences
 
 ```go
+// Using map literal
 counts := {}
 for item in items {
     counts[item] = counts[item] + 1
+}
+
+// Using make with pre-allocated capacity
+wordCounts := make(map[string]int, 1000)
+for word in words {
+    wordCounts[word]++
 }
 ```
 
 ### Lookup Tables
 
 ```go
+// Simple lookup table with literals
 statusCodes := {
     "ok": 200,
     "not_found": 404,
@@ -316,13 +445,80 @@ statusCodes := {
 
 code := statusCodes.ok
 echo code  // Output: 200
+
+// Type-safe lookup with make
+httpStatus := make(map[int]string)
+httpStatus[200] = "OK"
+httpStatus[404] = "Not Found"
+httpStatus[500] = "Internal Server Error"
+```
+
+### Caching
+
+```go
+// Cache with pre-allocated capacity for performance
+cache := make(map[string][]byte, 10000)
+
+func getCachedData(key string) []byte {
+    if data, ok := cache[key]; ok {
+        return data
+    }
+    
+    data := fetchData(key)
+    cache[key] = data
+    return data
+}
+```
+
+### Grouping Data
+
+```go
+// Group items by category
+groups := make(map[string][]string)
+
+for item in items {
+    category := getCategory(item)
+    groups[category] = append(groups[category], item)
+}
+
+// Access grouped data
+for category, items in groups {
+    echo "Category:", category
+    for item in items {
+        echo "  -", item
+    }
+}
 ```
 
 ## Best Practices
 
 1. **Use field notation for readability** when keys are known and are valid identifiers
-2. **Use bracket notation** when keys are dynamic or contain special characters
+2. **Use bracket notation** when keys are dynamic, contain special characters, or are non-string types
 3. **Use comma-ok form** when working with uncertain data structures (APIs, JSON, dynamic data)
-4. Check for key existence before accessing values when the key might not exist
-5. Initialize empty maps with `{}` when you plan to add elements dynamically
-6. Use consistent value types when possible for type safety
+4. **Use map literals** for quick initialization with known data
+5. **Use `make`** when you need specific types, non-string keys, or want to pre-allocate capacity
+6. Check for key existence before accessing values when the key might not exist
+7. Pre-allocate capacity with `make` for large maps when the approximate size is known
+8. Use consistent value types when possible for type safety
+9. Consider using `make` with explicit types for better code documentation and type safety in larger projects
+
+## Performance Tips
+
+1. **Pre-allocate capacity**: When you know the approximate size, use `make(map[K]V, size)` to reduce allocations
+2. **Avoid frequent reallocations**: Maps grow dynamically, but pre-allocation prevents repeated internal resizing
+3. **Use appropriate key types**: Simple types (int, string) as keys are more efficient than complex structs
+4. **Consider zero values**: Accessing non-existent keys returns zero values, which can be useful for counters
+
+```go
+// Good: Pre-allocated for known size
+cache := make(map[string]Data, 10000)
+
+// Less efficient: Grows dynamically
+cache := {}  // or make(map[string]Data)
+
+// Efficient counter pattern (zero value is 0)
+counts := make(map[string]int)
+for word in words {
+    counts[word]++  // No need to check existence
+}
+```
