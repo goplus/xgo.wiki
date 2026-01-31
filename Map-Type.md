@@ -94,7 +94,7 @@ The capacity hint doesn't limit the map's size but helps the runtime allocate me
 config := {"host": "localhost", "port": 8080}
 
 // make - explicit type control
-var settings map[string]int = make(map[string]int)
+var settings = make(map[string]int)
 settings["timeout"] = 30
 settings["retries"] = 3
 
