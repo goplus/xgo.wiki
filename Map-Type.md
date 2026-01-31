@@ -384,6 +384,271 @@ for value in m {
 }
 ```
 
+## Map Comprehensions
+
+Map comprehensions provide a concise and expressive way to create new maps by transforming or filtering existing sequences. They follow a syntax similar to Python's dictionary comprehensions.
+
+### Basic Syntax
+
+The general form of a map comprehension is:
+
+```go
+{keyExpr: valueExpr for vars in iterable}
+```
+
+This creates a new map where each element from the `iterable` is transformed into a key-value pair.
+
+#### Creating Maps from Slices
+
+```go
+// Map slice values to their indices
+numbers := [10, 20, 30, 40, 50]
+valueToIndex := {v: i for i, v in numbers}
+echo valueToIndex  // Output: map[10:0 20:1 30:2 40:3 50:4]
+
+// Map indices to their values
+indexToValue := {i: v for i, v in numbers}
+echo indexToValue  // Output: map[0:10 1:20 2:30 3:40 4:50]
+
+// Transform values
+squared := {v: v * v for v in [1, 2, 3, 4, 5]}
+echo squared  // Output: map[1:1 2:4 3:9 4:16 5:25]
+```
+
+#### Creating Maps from Strings
+
+```go
+// Character positions in a string
+word := "hello"
+charPositions := {char: i for i, char in word}
+echo charPositions  // Output: map[h:0 e:1 l:3 o:4]
+// Note: 'l' appears twice, so the last occurrence (index 3) is kept
+```
+
+### Comprehensions with Conditions
+
+Add an `if` clause to filter elements:
+
+```go
+{keyExpr: valueExpr for vars in iterable if condition}
+```
+
+#### Filtering Even/Odd Elements
+
+```go
+numbers := [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+
+// Only even numbers
+evenSquares := {v: v * v for v in numbers if v%2 == 0}
+echo evenSquares  // Output: map[2:4 4:16 6:36 8:64 10:100]
+
+// Only odd indices
+oddIndexValues := {i: v for i, v in numbers if i%2 == 1}
+echo oddIndexValues  // Output: map[1:2 3:4 5:6 7:8 9:10]
+```
+
+#### Filtering with Complex Conditions
+
+```go
+words := ["apple", "banana", "kiwi", "orange", "grape"]
+
+// Words longer than 5 characters
+longWords := {w: len(w) for w in words if len(w) > 5}
+echo longWords  // Output: map[banana:6 orange:6]
+
+// Words starting with vowels
+vowelWords := {w: w[0] for w in words if w[0] in "aeiou"}
+echo vowelWords  // Output: map[apple:97 orange:111]
+```
+
+### Transforming Existing Maps
+
+Map comprehensions can transform existing maps by swapping keys and values, filtering entries, or applying transformations.
+
+#### Key-Value Swap
+
+```go
+original := {"one": 1, "two": 2, "three": 3}
+swapped := {v: k for k, v in original}
+echo swapped  // Output: map[1:one 2:two 3:three]
+
+// More practical example: status code lookup
+statusMessages := {
+    200: "OK",
+    404: "Not Found",
+    500: "Internal Server Error",
+}
+messageToCode := {msg: code for code, msg in statusMessages}
+echo messageToCode["OK"]  // Output: 200
+```
+
+#### Filtering Map Entries
+
+```go
+prices := {
+    "apple": 1.2,
+    "banana": 0.5,
+    "orange": 1.5,
+    "grape": 2.0,
+}
+
+// Only items over $1
+expensive := {k: v for k, v in prices if v > 1.0}
+echo expensive  // Output: map[apple:1.2 orange:1.5 grape:2.0]
+```
+
+#### Transforming Map Values
+
+```go
+temperatures := {"monday": 20, "tuesday": 22, "wednesday": 19}
+
+// Convert Celsius to Fahrenheit
+fahrenheit := {day: temp * 9 / 5 + 32 for day, temp in temperatures}
+echo fahrenheit  // Output: map[monday:68 tuesday:71.6 wednesday:66.2]
+
+// Apply discount
+prices := {"item1": 100, "item2": 200, "item3": 150}
+discounted := {item: price * 0.8 for item, price in prices}
+echo discounted  // Output: map[item1:80 item2:160 item3:120]
+```
+
+### Advanced Examples
+
+#### Creating Lookup Tables
+
+```go
+// Create a character-to-index mapping
+alphabet := "abcdefghijklmnopqrstuvwxyz"
+charIndex := {char: i for i, char in alphabet}
+echo charIndex['a']  // Output: 0
+echo charIndex['z']  // Output: 25
+
+// Reverse mapping: index to character
+indexChar := {i: char for i, char in alphabet}
+echo indexChar[0]   // Output: a
+echo indexChar[25]  // Output: z
+```
+
+#### Data Normalization
+
+```go
+scores := {"Alice": 85, "Bob": 92, "Charlie": 78, "Diana": 95}
+maxScore := 95.0
+
+// Normalize scores to 0-1 range
+normalized := {name: score / maxScore for name, score in scores}
+echo normalized
+// Output: map[Alice:0.894... Bob:0.968... Charlie:0.821... Diana:1.0]
+```
+
+#### Creating Inverted Indices
+
+```go
+// Map each word to documents containing it
+documents := {
+    "doc1": "the quick brown fox",
+    "doc2": "the lazy dog",
+    "doc3": "quick brown dog",
+}
+
+// For each document, create word -> document mapping
+// (simplified example - real inverted index would use sets)
+invertedIndex := make(map[string][]string)
+for docID, content in documents {
+    words := strings.Split(content, " ")
+    for word in words {
+        // Note: This is a simplified example
+        // In practice, you'd build this with a loop, not comprehension
+        invertedIndex[word] = append(invertedIndex[word], docID)
+    }
+}
+```
+
+#### String Transformations
+
+```go
+words := ["hello", "world", "xgo", "maps"]
+
+// Map words to their lengths
+wordLengths := {w: len(w) for w in words}
+echo wordLengths  // Output: map[hello:5 world:5 xgo:3 maps:4]
+
+// Map uppercase words to original
+upperMap := {strings.ToUpper(w): w for w in words}
+echo upperMap["HELLO"]  // Output: hello
+echo upperMap["XGO"]    // Output: xgo
+```
+
+### Type Inference in Comprehensions
+
+Map comprehensions follow the same type inference rules as map literals:
+
+```go
+// Inferred as map[int]int
+squares := {x: x * x for x in [1, 2, 3, 4]}
+
+// Inferred as map[string]int
+lengths := {w: len(w) for w in ["apple", "banana", "kiwi"]}
+
+// Inferred as map[int]any (if using conditional expressions with different types)
+mixed := {i: (i if i%2 == 0 else "odd") for i in [1, 2, 3, 4]}
+
+// Inferred as map[string]float64
+prices := {"apple": 1.5, "banana": 0.8, "orange": 2.0}
+discounted := {item: price * 0.9 for item, price in prices}
+```
+
+### Best Practices for Comprehensions
+
+1. **Use comprehensions for simple transformations**: They're most readable when the logic is straightforward
+2. **Consider traditional loops for complex logic**: If you need multiple statements or complex conditions, a regular loop may be clearer
+3. **Watch for duplicate keys**: In comprehensions, later values overwrite earlier ones for the same key
+4. **Keep conditions simple**: Complex filtering logic is often better in a traditional loop
+
+```go
+// Good: Simple and readable
+doubled := {x: x * 2 for x in numbers if x > 0}
+
+// Good: Clear transformation
+nameToAge := {person.name: person.age for person in people}
+
+// Less ideal: Too complex for a comprehension
+// Consider using a regular loop instead
+result := {
+    calculateKey(item, context): 
+    processValue(item, params, options) 
+    for item in items 
+    if validateItem(item) && checkConditions(item, threshold)
+}
+
+// Better: Use a regular loop for complex logic
+result := make(map[string]int)
+for item in items {
+    if validateItem(item) && checkConditions(item, threshold) {
+        key := calculateKey(item, context)
+        value := processValue(item, params, options)
+        result[key] = value
+    }
+}
+```
+
+### Performance Considerations
+
+1. **Comprehensions create new maps**: They don't modify existing ones
+2. **Consider pre-allocation**: For large comprehensions, traditional loops with `make(map[K]V, capacity)` may be more efficient
+3. **Duplicate key handling**: Each key-value pair is processed, but duplicates simply overwrite
+
+```go
+// Comprehension - creates new map
+newMap := {k: v * 2 for k, v in oldMap}
+
+// Equivalent loop with pre-allocation - more efficient for large maps
+newMap := make(map[string]int, len(oldMap))
+for k, v in oldMap {
+    newMap[k] = v * 2
+}
+```
+
 ## Common Patterns
 
 ### Configuration Maps
@@ -432,6 +697,13 @@ wordCounts := make(map[string]int, 1000)
 for word in words {
     wordCounts[word]++
 }
+
+// Using comprehension to initialize
+words := ["apple", "banana", "apple", "orange", "banana", "apple"]
+uniqueWords := {w: 0 for w in words}  // Initialize all to 0
+for word in words {
+    uniqueWords[word]++
+}
 ```
 
 ### Lookup Tables
@@ -445,6 +717,10 @@ statusCodes := {
 }
 
 echo statusCodes.ok  // Output: 200
+
+// Using comprehension to reverse the mapping
+codeToStatus := {code: status for status, code in statusCodes}
+echo codeToStatus[200]  // Output: ok
 ```
 
 ### Caching
@@ -491,10 +767,11 @@ for category, items in groups {
 3. **Use comma-ok form** when working with uncertain data structures (APIs, JSON, dynamic data)
 4. **Use map literals** for quick initialization with known data
 5. **Use `make`** when you need specific types, non-string keys, or want to pre-allocate capacity
-6. Check for key existence before accessing values when the key might not exist
-7. Pre-allocate capacity with `make` for large maps when the approximate size is known
-8. Use consistent value types when possible for type safety
-9. Consider using `make` with explicit types for better code documentation and type safety in larger projects
+6. **Use map comprehensions** for simple transformations and filtering of sequences
+7. Check for key existence before accessing values when the key might not exist
+8. Pre-allocate capacity with `make` for large maps when the approximate size is known
+9. Use consistent value types when possible for type safety
+10. Consider using `make` with explicit types for better code documentation and type safety in larger projects
 
 ## Performance Tips
 
@@ -502,3 +779,4 @@ for category, items in groups {
 2. **Avoid frequent reallocations**: Maps grow dynamically, but pre-allocation prevents repeated internal resizing
 3. **Use appropriate key types**: Simple types (int, string) as keys are more efficient than complex structs
 4. **Consider zero values**: Accessing non-existent keys returns zero values, which can be useful for counters
+5. **Comprehensions vs loops**: For large datasets or complex transformations, traditional loops with pre-allocation may be more efficient than comprehensions
