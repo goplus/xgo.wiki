@@ -1,5 +1,3 @@
-# Map Type
-
 XGo provides a concise syntax for working with maps. Maps are key-value data structures that allow you to store and retrieve values using keys.
 
 ## Creating Maps
