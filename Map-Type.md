@@ -15,9 +15,19 @@ c := {"Hello": 1, "xsw": "XGo"} // map[string]any
 d := {}                         // map[string]any
 ```
 
+You can also explicitly specify the map type to override automatic type inference:
+
+```go
+var a map[string]float64 = {"Hello": 1, "xsw": 3}  // Values converted to float64
+var b map[int]string = {1: "one", 2: "two"}        // Non-string keys
+var c map[string]any = {"x": 1, "y": "text"}       // Explicit any type
+```
+
+When a type is explicitly declared, the literal values are converted to match the declared type (following Go's type conversion rules).
+
 #### Automatic Type Inference
 
-XGo automatically infers the complete map type `map[KeyType]ValueType` based on the literal syntax and values provided.
+When using the `:=` syntax without explicit type declaration, XGo automatically infers the complete map type `map[KeyType]ValueType` based on the literal syntax and values provided.
 
 **Type Inference Rules**
 
@@ -93,10 +103,13 @@ The capacity hint doesn't limit the map's size but helps the runtime allocate me
 // Literal - quick and convenient
 config := {"host": "localhost", "port": 8080}
 
+// Literal with explicit type - type safety with convenience
+var settings map[string]int = {"timeout": 30, "retries": 3}
+
 // make - explicit type control
-var settings = make(map[string]int)
-settings["timeout"] = 30
-settings["retries"] = 3
+var options = make(map[string]int)
+options["timeout"] = 30
+options["retries"] = 3
 
 // make - non-string keys
 userIDs := make(map[int]string)
@@ -461,10 +474,16 @@ config := {
 // Access with field notation
 echo "Connecting to", config.host, "on port", config.port
 
+// Using explicit type for type safety
+var settings map[string]int = {
+    "maxConnections": 100,
+    "timeout": 30,
+}
+
 // Using make for type-safe configuration
-settings := make(map[string]int)
-settings["maxConnections"] = 100
-settings["timeout"] = 30
+options := make(map[string]int)
+options["maxConnections"] = 100
+options["timeout"] = 30
 ```
 
 ### Processing JSON Responses
@@ -563,12 +582,13 @@ for category, items in groups {
 2. **Use bracket notation** when keys are dynamic, contain special characters, or are non-string types
 3. **Use comma-ok form** when working with uncertain data structures (APIs, JSON, dynamic data)
 4. **Use map literals** for quick initialization with known data
-5. **Use `make`** when you need specific types, non-string keys, or want to pre-allocate capacity
-6. **Use map comprehensions** for simple transformations and filtering of sequences
-7. Check for key existence before accessing values when the key might not exist
-8. Pre-allocate capacity with `make` for large maps when the approximate size is known
-9. Use consistent value types when possible for type safety
-10. Consider using `make` with explicit types for better code documentation and type safety in larger projects
+5. **Use explicit type declaration** with literals when you need type safety or specific conversions
+6. **Use `make`** when you need specific types, non-string keys, or want to pre-allocate capacity
+7. **Use map comprehensions** for simple transformations and filtering of sequences
+8. Check for key existence before accessing values when the key might not exist
+9. Pre-allocate capacity with `make` for large maps when the approximate size is known
+10. Use consistent value types when possible for type safety
+11. Consider using `make` with explicit types for better code documentation and type safety in larger projects
 
 ## Performance Tips
 
