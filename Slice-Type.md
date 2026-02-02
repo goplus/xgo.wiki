@@ -275,12 +275,16 @@ echo doubled  // Output: [2 4 6 8 10]
 
 ```go
 // Generate sequence
-nums := [i for i in range(1, 11)]
+nums := [i for i in 1:11]
 echo nums  // Output: [1 2 3 4 5 6 7 8 9 10]
 
 // With transformation
-evens := [i * 2 for i in range(5)]
+evens := [i * 2 for i in :5]
 echo evens  // Output: [0 2 4 6 8]
+
+// With step
+odds := [i for i in 1:10:2]
+echo odds  // Output: [1 3 5 7 9]
 ```
 
 #### Creating Lists from Strings
@@ -347,12 +351,12 @@ flattened := [num for row in matrix for num in row]
 echo flattened  // Output: [1 2 3 4 5 6 7 8 9]
 
 // Create multiplication table
-table := [[i * j for j in range(1, 6)] for i in range(1, 6)]
+table := [[i * j for j in 1:6] for i in 1:6]
 echo table
 // Output: [[1 2 3 4 5] [2 4 6 8 10] [3 6 9 12 15] [4 8 12 16 20] [5 10 15 20 25]]
 
 // Extract diagonal elements
-diagonal := [matrix[i][i] for i in range(len(matrix))]
+diagonal := [matrix[i][i] for i in :len(matrix)]
 echo diagonal  // Output: [1 5 9]
 ```
 
@@ -401,11 +405,11 @@ echo combined  // Output: [11 22 33]
 
 ```go
 // Good use of comprehension
-squares := [x * x for x in range(10)]
+squares := [x * x for x in :10]
 
 // Better as a traditional loop (side effects, complex logic)
 results := []
-for x in range(10) {
+for x in :10 {
     result := complexCalculation(x)
     if result > threshold {
         results <- result
