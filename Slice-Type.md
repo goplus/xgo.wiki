@@ -19,13 +19,11 @@ XGo provides multiple ways to create slices: using slice literals for quick init
 In XGo, you can create slices using square brackets `[]`:
 
 ```go
-// Basic slice creation
-nums := [1, 2, 3, 4, 5]
-names := ["Alice", "Bob", "Charlie"]
-prices := [9.99, 19.99, 29.99]
-
-// Empty slice
-empty := []
+a := [1, 2, 3]    // []int
+b := [1, 2, 3.4]  // []float64
+c := ["Hi"]       // []string
+d := ["Hi", 10]   // []any - mixed types
+e := []           // []any - empty slice
 ```
 
 #### Automatic Type Inference
@@ -35,18 +33,8 @@ When using the `:=` syntax without explicit type declaration, XGo automatically 
 **Type Inference Rules**
 
 1. **Uniform Types**: If all elements have the same type, that type is used.
-2. **Mixed Numeric Types**: If elements are all numeric but have different types (int and float), the type is promoted to the more general type (float64).
 3. **Mixed Types**: If elements have incompatible types, the type is inferred as `any`.
 4. **Empty Slice** `[]`: Inferred as `[]any` by default for maximum flexibility.
-
-```go
-a := [1, 2, 3]          // []int
-b := [1, 2, 3.4]        // []float64 - integers promoted to float
-c := ["Hi"]             // []string
-d := ["Hi", 10]         // []any - mixed types
-e := []                 // []any - empty slice
-f := [true, false]      // []bool
-```
 
 You can also explicitly specify the slice type to override automatic type inference:
 
@@ -54,11 +42,6 @@ You can also explicitly specify the slice type to override automatic type infere
 // Explicit type declaration
 var a []float64 = [1, 2, 3]     // Values converted to float64
 var c []any = ["x", 1, true]    // Explicit any type
-
-// Type conversion syntax
-floats := []float64([1, 2, 3])  // Convert to float slice
-ints := []int()                 // Create typed empty slice
-strings := []string()           // Create typed empty slice
 ```
 
 When a type is explicitly declared, the literal values are converted to match the declared type.
