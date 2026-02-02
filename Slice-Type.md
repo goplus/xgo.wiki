@@ -1,5 +1,7 @@
 A slice is a dynamically-sized, flexible view into the elements of an array. Slices are one of the most commonly used data structures in XGo, providing efficient and convenient ways to work with sequences of elements.
 
+**Note**: In XGo, the terms **slice** and **list** are interchangeable and refer to the same data structure. The term "slice" comes from Go's terminology, while "list" aligns with Python's naming convention. Both `[]int` (slice syntax) and list operations work identically.
+
 ## Understanding Slices
 
 A slice consists of three components:
@@ -234,6 +236,181 @@ nums := [10, 20, 30, 40, 50]
 
 for i, _ in nums {
     echo "Index:", i
+}
+```
+
+## List Comprehensions
+
+List comprehensions provide a concise and expressive way to create new lists by transforming or filtering existing sequences. They follow a syntax similar to Python's list comprehensions.
+
+### Basic Syntax
+
+The general form of a list comprehension is:
+
+```go
+[expression for vars in iterable]
+```
+
+This creates a new list where each element from the `iterable` is transformed by the `expression`.
+
+#### Transforming Elements
+
+```go
+// Square all numbers
+numbers := [1, 2, 3, 4, 5]
+squares := [v * v for v in numbers]
+echo squares  // Output: [1 4 9 16 25]
+
+// Convert to strings
+words := ["hello", "world"]
+upper := [v.upper() for v in words]
+echo upper  // Output: ["HELLO" "WORLD"]
+
+// Extract from index-value pairs
+doubled := [v * 2 for i, v in numbers]
+echo doubled  // Output: [2 4 6 8 10]
+```
+
+#### Creating Lists from Ranges
+
+```go
+// Generate sequence
+nums := [i for i in range(1, 11)]
+echo nums  // Output: [1 2 3 4 5 6 7 8 9 10]
+
+// With transformation
+evens := [i * 2 for i in range(5)]
+echo evens  // Output: [0 2 4 6 8]
+```
+
+#### Creating Lists from Strings
+
+```go
+// Extract characters
+word := "hello"
+chars := [char for char in word]
+echo chars  // Output: ["h" "e" "l" "l" "o"]
+
+// With transformation
+upperChars := [char.upper() for char in word]
+echo upperChars  // Output: ["H" "E" "L" "L" "O"]
+```
+
+### Comprehensions with Conditions
+
+Add an `if` clause to filter elements:
+
+```go
+[expression for vars in iterable if condition]
+```
+
+#### Filtering Elements
+
+```go
+numbers := [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+
+// Only even numbers
+evens := [v for v in numbers if v % 2 == 0]
+echo evens  // Output: [2 4 6 8 10]
+
+// Only numbers greater than 5
+large := [v for v in numbers if v > 5]
+echo large  // Output: [6 7 8 9 10]
+
+// Filter and transform
+evenSquares := [v * v for v in numbers if v % 2 == 0]
+echo evenSquares  // Output: [4 16 36 64 100]
+```
+
+#### Filtering with Index
+
+```go
+numbers := [10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
+
+// Elements at even indices
+evenIndexValues := [v for i, v in numbers if i % 2 == 0]
+echo evenIndexValues  // Output: [10 30 50 70 90]
+
+// Elements where both index and value are even
+filtered := [v for i, v in numbers if i % 2 == 0 && v % 20 == 0]
+echo filtered  // Output: [20 60 100]
+```
+
+### Nested Comprehensions
+
+List comprehensions can be nested to work with multi-dimensional data:
+
+```go
+// Flatten a 2D list
+matrix := [[1, 2, 3], [4, 5, 6], [7, 8, 9]]
+flattened := [num for row in matrix for num in row]
+echo flattened  // Output: [1 2 3 4 5 6 7 8 9]
+
+// Create multiplication table
+table := [[i * j for j in range(1, 6)] for i in range(1, 6)]
+echo table
+// Output: [[1 2 3 4 5] [2 4 6 8 10] [3 6 9 12 15] [4 8 12 16 20] [5 10 15 20 25]]
+
+// Extract diagonal elements
+diagonal := [matrix[i][i] for i in range(len(matrix))]
+echo diagonal  // Output: [1 5 9]
+```
+
+### Complex Transformations
+
+```go
+// String processing
+words := ["hello", "world", "xgo"]
+lengths := [len(w) for w in words]
+echo lengths  // Output: [5 5 3]
+
+// Conditional expressions (ternary-like)
+numbers := [1, 2, 3, 4, 5]
+labels := ["even" if v % 2 == 0 else "odd" for v in numbers]
+echo labels  // Output: ["odd" "even" "odd" "even" "odd"]
+
+// Combining multiple sources
+list1 := [1, 2, 3]
+list2 := [10, 20, 30]
+combined := [a + b for a, b in zip(list1, list2)]
+echo combined  // Output: [11 22 33]
+```
+
+### Best Practices for Comprehensions
+
+1. **Use comprehensions for simple transformations**: They're most readable when the logic is straightforward
+2. **Consider traditional loops for complex logic**: If you need multiple statements or complex conditions, a regular loop may be clearer
+3. **Avoid excessive nesting**: More than two levels of nesting can be hard to read
+4. **Keep expressions concise**: Long or complex expressions reduce readability
+5. **Use meaningful variable names**: Even in short comprehensions, clarity matters
+
+### When to Use Comprehensions vs Loops
+
+**Use list comprehensions** when:
+- You need a simple transformation of each element
+- You're filtering based on a clear condition
+- The logic fits naturally in a single expression
+- You want concise, functional-style code
+
+**Use traditional loops** when:
+- You need multiple statements per iteration
+- You have complex conditional logic
+- You need to break or continue based on conditions
+- You're modifying external state or have side effects
+- Readability would suffer from cramming logic into a comprehension
+
+```go
+// Good use of comprehension
+squares := [x * x for x in range(10)]
+
+// Better as a traditional loop (side effects, complex logic)
+results := []
+for x in range(10) {
+    result := complexCalculation(x)
+    if result > threshold {
+        results <- result
+        updateGlobalState(result)
+    }
 }
 ```
 
