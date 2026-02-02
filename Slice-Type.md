@@ -1,6 +1,6 @@
 A slice is a dynamically-sized, flexible view into the elements of an array. Slices are one of the most commonly used data structures in XGo, providing efficient and convenient ways to work with sequences of elements.
 
-**Note**: In XGo, the terms **slice** and **list** are interchangeable and refer to the same data structure. The term "slice" comes from Go's terminology, while "list" aligns with Python's naming convention. Both `[]int` (slice syntax) and list operations work identically.
+**Note**: In XGo, the terms **slice** and **list** are identical and refer to the same data structure. The term "slice" comes from Go's terminology, while "list" aligns with Python's naming convention.
 
 ## Understanding Slices
 
