@@ -100,9 +100,9 @@ The capacity hint doesn't limit the slice's size but helps the runtime allocate 
 - You're creating an empty slice and plan to add elements later
 - Working with codebases that consistently use `make`
 
-### Creating Slices from Slices
+### Creating Slices from Arrays or Slices
 
-You can create slices by slicing existing slices:
+You can create new slices by slicing existing arrays or slices using the range syntax `[start:end]`:
 
 ```go
 arr := [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
@@ -129,21 +129,9 @@ echo arr            // Output: [1 2 100 4 5] - original array modified
 
 ## Slice Operations
 
-### Accessing Elements
-
-Indexes start from `0`. Valid indexes range from `0` to `len(slice) - 1`:
-
-```go
-nums := [10, 20, 30, 40, 50]
-
-echo nums[0]   // 10 - first element
-echo nums[1]   // 20 - second element
-echo nums[4]   // 50 - last element
-```
-
-**Note**: Negative indexing is not supported. Using an index outside the valid range will cause a runtime error.
-
 ### Modifying Elements
+
+You can directly modify elements at specific indexes:
 
 ```go
 nums := [1, 2, 3, 4, 5]
@@ -151,17 +139,6 @@ nums[0] = 100
 nums[2] = 300
 
 echo nums  // Output: [100 2 300 4 5]
-```
-
-### Getting Slice Length and Capacity
-
-You can get the length and capacity of a slice using the `len` and `cap` functions:
-
-```go
-nums := [1, 2, 3, 4, 5]
-
-echo len(nums)  // 5 - number of elements
-echo cap(nums)  // 5 - capacity (may be larger)
 ```
 
 ### Appending Elements
@@ -186,9 +163,34 @@ echo nums  // Output: [1 2 3 4 5 6 7 8 9 10]
 
 The `<-` operator automatically handles capacity growth when needed, making it safe and convenient to use.
 
-### Slicing Operations
+### Accessing Elements
 
-XGo supports flexible slicing syntax to create sub-slices:
+Indexes start from `0`. Valid indexes range from `0` to `len(slice) - 1`:
+
+```go
+nums := [10, 20, 30, 40, 50]
+
+echo nums[0]   // 10 - first element
+echo nums[1]   // 20 - second element
+echo nums[4]   // 50 - last element
+```
+
+**Note**: Negative indexing is not supported. Using an index outside the valid range will cause a runtime error.
+
+### Getting Slice Length and Capacity
+
+You can get the length and capacity of a slice using the `len` and `cap` functions:
+
+```go
+nums := [1, 2, 3, 4, 5]
+
+echo len(nums)  // 5 - number of elements
+echo cap(nums)  // 5 - capacity (may be larger)
+```
+
+### Extracting Sub-slices
+
+You can extract portions of a slice using the range syntax:
 
 ```go
 nums := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
@@ -198,6 +200,8 @@ echo nums[:3]    // [0 1 2] - from start to index 3
 echo nums[5:]    // [5 6 7 8 9] - from index 5 to end
 echo nums[:]     // [0 1 2 3 4 5 6 7 8 9] - full slice (shallow copy)
 ```
+
+**Remember**: Sub-slices share the underlying array with the original slice. See "Creating Slices from Arrays or Slices" for details on this behavior.
 
 ### Iterating Over Slices
 
@@ -223,85 +227,14 @@ for v in nums {
 }
 ```
 
-#### Iterate Using Index
+#### Iterate Over Indexes Only
 
 ```go
 nums := [10, 20, 30, 40, 50]
 
-for i := 0; i < len(nums); i++ {
-    echo nums[i]
+for i, _ in nums {
+    echo "Index:", i
 }
-```
-
-## Copying Slices
-
-### Shallow Copy
-
-When you assign a slice to another variable, they share the same underlying array:
-
-```go
-original := [1, 2, 3]
-shallow := original
-shallow[0] = 100
-
-echo original  // Output: [100 2 3] - original slice is also modified!
-```
-
-### Deep Copy
-
-To create an independent copy, you need to explicitly copy the data:
-
-```go
-original := [1, 2, 3, 4, 5]
-
-// Method 1: Using slice operation (creates new slice)
-deep1 := original[:]
-
-// Method 2: Using copy function
-deep2 := make([]int, len(original))
-copy(deep2, original)
-
-// Method 3: Manual copy
-deep3 := []
-for v in original {
-    deep3 <- v
-}
-
-// Now modifications don't affect the original
-deep1[0] = 100
-echo original  // Output: [1 2 3 4 5] - unchanged
-echo deep1     // Output: [100 2 3 4 5]
-```
-
-## Multi-dimensional Slices
-
-You can create slices of slices to represent multi-dimensional data:
-
-```go
-// 2D slice (matrix)
-matrix := [
-    [1, 2, 3],
-    [4, 5, 6],
-    [7, 8, 9]
-]
-
-echo matrix[0]     // Output: [1 2 3]
-echo matrix[1][2]  // Output: 6
-
-// Create dynamic 2D slice
-rows := 3
-cols := 4
-grid := []
-
-for i := 0; i < rows; i++ {
-    row := []
-    for j := 0; j < cols; j++ {
-        row <- i * cols + j
-    }
-    grid <- row
-}
-
-echo grid  // Output: [[0 1 2 3] [4 5 6 7] [8 9 10 11]]
 ```
 
 ## Common Patterns
