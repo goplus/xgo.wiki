@@ -1,1 +1,1 @@
-Welcome to the Go+ wiki!
+Welcome to the XGo wiki!
