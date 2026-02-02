@@ -1,16 +1,22 @@
-A slice is a dynamically-sized, flexible view into the elements of an array. A slice consists of three components:
+A slice is a dynamically-sized, flexible view into the elements of an array. Slices are one of the most commonly used data structures in XGo, providing efficient and convenient ways to work with sequences of elements.
+
+## Understanding Slices
+
+A slice consists of three components:
 
 1. **Pointer** - Points to the first element of the slice in the underlying array
 2. **Length** - The number of elements in the slice
 3. **Capacity** - The number of elements from the beginning of the slice to the end of the underlying array
 
-In XGo, a slice is a collection of data elements of the same type, providing a more concise syntax than Go.
+Unlike arrays which have a fixed size, slices can grow and shrink dynamically, making them ideal for most collection use cases.
 
 ## Creating Slices
 
-### Using Slice Literals
+XGo provides multiple ways to create slices: using slice literals for quick initialization with data, using the `make` function for more control over slice types and capacity, and slicing existing arrays or slices.
 
-XGo uses square brackets `[]` to create slice literals:
+### Slice Literal Syntax
+
+In XGo, you can create slices using square brackets `[]`:
 
 ```go
 // Basic slice creation
@@ -22,27 +28,127 @@ prices := [9.99, 19.99, 29.99]
 empty := []
 ```
 
-### Using the make Function
+#### Automatic Type Inference
+
+When using the `:=` syntax without explicit type declaration, XGo automatically infers the complete slice type `[]ElementType` based on the literal values provided.
+
+**Type Inference Rules**
+
+1. **Uniform Types**: If all elements have the same type, that type is used.
+2. **Mixed Numeric Types**: If elements are all numeric but have different types (int and float), the type is promoted to the more general type (float64).
+3. **Mixed Types**: If elements have incompatible types, the type is inferred as `any`.
+4. **Empty Slice** `[]`: Inferred as `[]any` by default for maximum flexibility.
 
 ```go
-// Create a slice with specified length
-s1 := make([]int, 5)        // length 5, initialized to 0
-s2 := make([]int, 5, 10)    // length 5, capacity 10
-s3 := make([]string, 3)     // length 3, initialized to empty strings
+a := [1, 2, 3]          // []int
+b := [1, 2, 3.4]        // []float64 - integers promoted to float
+c := ["Hi"]             // []string
+d := ["Hi", 10]         // []any - mixed types
+e := []                 // []any - empty slice
+f := [true, false]      // []bool
 ```
 
-### Creating Slices from Arrays
+You can also explicitly specify the slice type to override automatic type inference:
+
+```go
+// Explicit type declaration
+var a []float64 = [1, 2, 3]     // Values converted to float64
+var c []any = ["x", 1, true]    // Explicit any type
+
+// Type conversion syntax
+floats := []float64([1, 2, 3])  // Convert to float slice
+ints := []int()                 // Create typed empty slice
+strings := []string()           // Create typed empty slice
+```
+
+When a type is explicitly declared, the literal values are converted to match the declared type.
+
+### Creating Slices with `make`
+
+Use `make` when you need an empty slice or want to optimize performance by pre-allocating capacity.
+
+#### Basic `make` Syntax
+
+```go
+// Create slice with specified length (initialized to zero values)
+s1 := make([]int, 5)        // [0, 0, 0, 0, 0]
+s2 := make([]string, 3)     // ["", "", ""]
+
+// Access and modify
+s1[0] = 100
+s1[2] = 300
+echo s1  // Output: [100 0 300 0 0]
+```
+
+#### Pre-allocating Capacity
+
+For performance optimization, you can specify both length and capacity:
+
+```go
+// Create slice with length 0 and capacity 100
+s := make([]int, 0, 100)
+
+// This doesn't limit the slice size, but helps reduce allocations
+for i := 0; i < 150; i++ {
+    s <- i
+}
+
+echo len(s)  // Output: 150
+echo cap(s)  // Output: likely > 150
+```
+
+The capacity hint doesn't limit the slice's size but helps the runtime allocate memory more efficiently when you know approximately how many elements you'll add.
+
+#### When to Use `make` vs Literals
+
+**Use slice literals** (`[]`) when:
+- You have initial data to populate
+- You want automatic type inference for convenience
+- You prefer concise, readable code
+
+**Use slice literals with explicit type** (`var s []T = []`) when:
+- You have initial data with a specific type requirement
+- You need type safety while keeping syntax concise
+- You want to ensure value types are converted correctly
+
+**Use `make`** when:
+- You need a slice initialized with zero values
+- You want to pre-allocate capacity for performance
+- You're creating an empty slice and plan to add elements later
+- Working with codebases that consistently use `make`
+
+### Creating Slices from Arrays or Slices
+
+You can create slices by slicing existing arrays or slices using the range syntax:
+
+```go
+arr := [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+
+// Basic slicing
+slice1 := arr[2:5]   // [3, 4, 5] - from index 2 to 5 (exclusive)
+slice2 := arr[:3]    // [1, 2, 3] - from start to index 3
+slice3 := arr[5:]    // [6, 7, 8, 9, 10] - from index 5 to end
+slice4 := arr[:]     // [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] - full slice (shallow copy)
+```
+
+**Important**: Slices created this way share the same underlying array. Modifying one slice may affect others:
 
 ```go
 arr := [1, 2, 3, 4, 5]
-slice := arr[1:4]  // [2, 3, 4]
+slice1 := arr[1:4]  // [2, 3, 4]
+slice2 := arr[2:5]  // [3, 4, 5]
+
+slice1[1] = 100     // Modifies the shared underlying array
+echo slice1         // Output: [2 100 4]
+echo slice2         // Output: [100 4 5] - also affected!
+echo arr            // Output: [1 2 100 4 5] - original array modified
 ```
 
-## Accessing and Modifying Slice Elements
+## Slice Operations
 
-### Index Access
+### Accessing Elements
 
-Indexes start from `0`:
+Indexes start from `0`. Valid indexes range from `0` to `len(slice) - 1`:
 
 ```go
 nums := [10, 20, 30, 40, 50]
@@ -50,8 +156,9 @@ nums := [10, 20, 30, 40, 50]
 echo nums[0]   // 10 - first element
 echo nums[1]   // 20 - second element
 echo nums[4]   // 50 - last element
-echo nums[-1]  // If negative indexing is supported: 50 (last element)
 ```
+
+**Note**: Negative indexing is not supported. Using an index outside the valid range will cause a runtime error.
 
 ### Modifying Elements
 
@@ -60,12 +167,45 @@ nums := [1, 2, 3, 4, 5]
 nums[0] = 100
 nums[2] = 300
 
-echo nums  // [100 2 300 4 5]
+echo nums  // Output: [100 2 300 4 5]
 ```
 
-### Slice Operations (Slicing)
+### Getting Slice Length and Capacity
 
-XGo supports flexible slicing syntax:
+You can get the length and capacity of a slice using the `len` and `cap` functions:
+
+```go
+nums := [1, 2, 3, 4, 5]
+
+echo len(nums)  // 5 - number of elements
+echo cap(nums)  // 5 - capacity (may be larger)
+```
+
+### Appending Elements
+
+XGo provides an intuitive `<-` operator for appending elements to slices:
+
+```go
+// Append single element
+nums := [1, 2, 3]
+nums <- 4
+echo nums  // Output: [1 2 3 4]
+
+// Append multiple elements
+nums <- 5, 6, 7
+echo nums  // Output: [1 2 3 4 5 6 7]
+
+// Append another slice using the spread operator
+more := [8, 9, 10]
+nums <- more...
+echo nums  // Output: [1 2 3 4 5 6 7 8 9 10]
+```
+
+The `<-` operator automatically handles capacity growth when needed, making it safe and convenient to use.
+
+### Slicing Operations
+
+XGo supports flexible slicing syntax to create sub-slices:
 
 ```go
 nums := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
@@ -74,115 +214,68 @@ echo nums[2:5]   // [2 3 4] - from index 2 to 5 (exclusive)
 echo nums[:3]    // [0 1 2] - from start to index 3
 echo nums[5:]    // [5 6 7 8 9] - from index 5 to end
 echo nums[:]     // [0 1 2 3 4 5 6 7 8 9] - full slice (shallow copy)
-echo nums[1:8:2] // If step is supported: [1 3 5 7]
 ```
 
-## Type Inference and Type Conversion
+### Iterating Over Slices
 
-### Automatic Type Inference
+XGo provides multiple ways to iterate over slices using `for` loops:
 
-XGo automatically infers the type of slice literals:
+#### Iterate Over Index and Value
 
 ```go
-a := [1, 2, 3]          // []int
-b := [1, 2, 3.4]        // []float64 - automatically promoted to float
-c := ["Hi"]             // []string
-d := ["Hi", 10]         // []any - mixed types
-e := []                 // []any - empty slice
-f := [true, false]      // []bool
+nums := [10, 20, 30, 40, 50]
+
+for i, v in nums {
+    echo "Index:", i, "Value:", v
+}
 ```
 
-### Explicit Type Conversion
+#### Iterate Over Values Only
 
 ```go
-// Convert integer slice to float slice
-a := []float64([1, 2, 3])     // []float64
+nums := [10, 20, 30, 40, 50]
 
-// Create typed empty slices
-b := []int()                   // []int
-c := []string()                // []string
+for v in nums {
+    echo v
+}
 ```
 
-## Appending Elements
-
-### XGo's `<-` Operator
-
-XGo provides an intuitive `<-` operator for appending elements:
+#### Iterate Using Index
 
 ```go
-// Append single element
-nums := [1, 2, 3]
-nums <- 4
-echo nums  // [1 2 3 4]
+nums := [10, 20, 30, 40, 50]
 
-// Append multiple elements
-nums <- 5, 6, 7
-echo nums  // [1 2 3 4 5 6 7]
-
-// Append another slice
-more := [8, 9, 10]
-nums <- more...
-echo nums  // [1 2 3 4 5 6 7 8 9 10]
-```
-
-### Comparison with Go
-
-| XGo | Go |
-|-----|-----|
-| `a <- v` | `a = append(a, v)` |
-| `a <- v1, v2, v3` | `a = append(a, v1, v2, v3)` |
-| `a <- b...` | `a = append(a, b...)` |
-
-
-## Slice Capacity and Length
-
-```go
-nums := [1, 2, 3, 4, 5]
-
-// Get length
-echo nums.len   // 5
-echo len(nums)  // 5 (if len function is supported)
-
-// Get capacity
-echo nums.cap   // 5 (or greater, depending on implementation)
-echo cap(nums)  // 5 (if cap function is supported)
-```
-
-### Capacity Growth Example
-
-```go
-s := []
-echo "Initial: len =", s.len, "cap =", s.cap
-
-s <- 1
-echo "After appending 1: len =", s.len, "cap =", s.cap
-
-s <- 2, 3, 4
-echo "After appending 2,3,4: len =", s.len, "cap =", s.cap
+for i := 0; i < len(nums); i++ {
+    echo nums[i]
+}
 ```
 
 ## Copying Slices
 
 ### Shallow Copy
 
+When you assign a slice to another variable, they share the same underlying array:
+
 ```go
 original := [1, 2, 3]
 shallow := original
 shallow[0] = 100
 
-echo original  // [100 2 3] - original slice is also modified
+echo original  // Output: [100 2 3] - original slice is also modified!
 ```
 
 ### Deep Copy
 
+To create an independent copy, you need to explicitly copy the data:
+
 ```go
 original := [1, 2, 3, 4, 5]
 
-// Method 1: Using slice operation
+// Method 1: Using slice operation (creates new slice)
 deep1 := original[:]
 
-// Method 2: Using copy function (if supported)
-deep2 := make([]int, original.len)
+// Method 2: Using copy function
+deep2 := make([]int, len(original))
 copy(deep2, original)
 
 // Method 3: Manual copy
@@ -190,9 +283,16 @@ deep3 := []
 for v in original {
     deep3 <- v
 }
+
+// Now modifications don't affect the original
+deep1[0] = 100
+echo original  // Output: [1 2 3 4 5] - unchanged
+echo deep1     // Output: [100 2 3 4 5]
 ```
 
 ## Multi-dimensional Slices
+
+You can create slices of slices to represent multi-dimensional data:
 
 ```go
 // 2D slice (matrix)
@@ -202,8 +302,8 @@ matrix := [
     [7, 8, 9]
 ]
 
-echo matrix[0]     // [1 2 3]
-echo matrix[1][2]  // 6
+echo matrix[0]     // Output: [1 2 3]
+echo matrix[1][2]  // Output: 6
 
 // Create dynamic 2D slice
 rows := 3
@@ -218,31 +318,10 @@ for i := 0; i < rows; i++ {
     grid <- row
 }
 
-echo grid  // [[0 1 2 3] [4 5 6 7] [8 9 10 11]]
+echo grid  // Output: [[0 1 2 3] [4 5 6 7] [8 9 10 11]]
 ```
 
-## Common Operation Examples
-
-### Iterating Over Slices
-
-```go
-nums := [10, 20, 30, 40, 50]
-
-// Method 1: Using index
-for i := 0; i < nums.len; i++ {
-    echo nums[i]
-}
-
-// Method 2: Using range (if supported)
-for i, v in nums {
-    echo "Index:", i, "Value:", v
-}
-
-// Method 3: Iterating over values only
-for v in nums {
-    echo v
-}
-```
+## Common Patterns
 
 ### Filtering Slices
 
@@ -256,10 +335,10 @@ for v in nums {
     }
 }
 
-echo evens  // [2 4 6 8 10]
+echo evens  // Output: [2 4 6 8 10]
 ```
 
-### Map Operation
+### Transforming Slices (Map Operation)
 
 ```go
 nums := [1, 2, 3, 4, 5]
@@ -269,7 +348,7 @@ for v in nums {
     squared <- v * v
 }
 
-echo squared  // [1 4 9 16 25]
+echo squared  // Output: [1 4 9 16 25]
 ```
 
 ### Finding Elements
@@ -301,11 +380,11 @@ if found {
 nums := [1, 2, 3, 4, 5]
 reversed := []
 
-for i := nums.len - 1; i >= 0; i-- {
+for i := len(nums) - 1; i >= 0; i-- {
     reversed <- nums[i]
 }
 
-echo reversed  // [5 4 3 2 1]
+echo reversed  // Output: [5 4 3 2 1]
 ```
 
 ### Removing Duplicates
@@ -313,7 +392,7 @@ echo reversed  // [5 4 3 2 1]
 ```go
 nums := [1, 2, 2, 3, 3, 3, 4, 5, 5]
 unique := []
-seen := {}  // assuming map support
+seen := {}
 
 for v in nums {
     if !seen[v] {
@@ -322,7 +401,7 @@ for v in nums {
     }
 }
 
-echo unique  // [1 2 3 4 5]
+echo unique  // Output: [1 2 3 4 5]
 ```
 
 ### Merging Multiple Slices
@@ -337,27 +416,35 @@ merged <- a...
 merged <- b...
 merged <- c...
 
-echo merged  // [1 2 3 4 5 6 7 8 9]
+echo merged  // Output: [1 2 3 4 5 6 7 8 9]
 ```
 
-### Deleting Elements
+### Removing Elements
 
 ```go
 nums := [1, 2, 3, 4, 5]
 
-// Delete element at index 2 (value 3)
+// Remove element at index 2 (value 3)
 index := 2
-nums = nums[:index] + nums[index+1:]  // if slice concatenation is supported
+nums = append(nums[:index], nums[index+1:]...)
 
-echo nums  // [1 2 4 5]
+echo nums  // Output: [1 2 4 5]
+```
 
-// Or manually build
+Alternatively, build a new slice without the unwanted element:
+
+```go
+nums := [1, 2, 3, 4, 5]
+indexToRemove := 2
 result := []
+
 for i, v in nums {
-    if i != index {
+    if i != indexToRemove {
         result <- v
     }
 }
+
+echo result  // Output: [1 2 4 5]
 ```
 
 ### Summing Elements
@@ -370,7 +457,7 @@ for v in nums {
     sum += v
 }
 
-echo sum  // 15
+echo sum  // Output: 15
 ```
 
 ### Finding Maximum and Minimum
@@ -390,8 +477,8 @@ for v in nums {
     }
 }
 
-echo "Max:", max  // 89
-echo "Min:", min  // 12
+echo "Max:", max  // Output: 89
+echo "Min:", min  // Output: 12
 ```
 
 ### Checking if Slice Contains Element
@@ -408,7 +495,7 @@ for v in nums {
     }
 }
 
-echo contains  // true
+echo contains  // Output: true
 ```
 
 ### Partitioning a Slice
@@ -426,8 +513,8 @@ for v in nums {
     }
 }
 
-echo evens  // [2 4 6 8 10]
-echo odds   // [1 3 5 7 9]
+echo evens  // Output: [2 4 6 8 10]
+echo odds   // Output: [1 3 5 7 9]
 ```
 
 ### Flattening Nested Slices
@@ -440,256 +527,130 @@ for subslice in nested {
     flat <- subslice...
 }
 
-echo flat  // [1 2 3 4 5 6]
+echo flat  // Output: [1 2 3 4 5 6]
 ```
 
-## XGo vs Go Comparison
-
-### Creating Slices
-
-| Operation | XGo | Go |
-|-----------|-----|-----|
-| Literal | `[1, 2, 3]` | `[]int{1, 2, 3}` |
-| Empty slice | `[]` | `[]int{}` or `make([]int, 0)` |
-| Specified length | `make([]int, 5)` | `make([]int, 5)` |
-
-### Appending Elements
-
-| Operation | XGo | Go |
-|-----------|-----|-----|
-| Single element | `a <- 4` | `a = append(a, 4)` |
-| Multiple elements | `a <- 5, 6, 7` | `a = append(a, 5, 6, 7)` |
-| Another slice | `a <- b...` | `a = append(a, b...)` |
-
-### Accessing Properties
-
-| Operation | XGo | Go |
-|-----------|-----|-----|
-| Length | `nums.len` | `len(nums)` |
-| Capacity | `nums.cap` | `cap(nums)` |
-
-### Type Inference
-
-| XGo | Go |
-|-----|-----|
-| `[1, 2, 3]` → `[]int` | `[]int{1, 2, 3}` |
-| `[1, 2.5]` → `[]float64` | Requires explicit type |
-| `["Hi", 10]` → `[]any` | `[]interface{}{"Hi", 10}` |
-
-### Code Comparison Examples
-
-**Creating and appending:**
+### Using Slices as Stacks
 
 ```go
-// XGo
-nums := [1, 2, 3]
-nums <- 4, 5, 6
+stack := []
 
-// Go
-nums := []int{1, 2, 3}
-nums = append(nums, 4, 5, 6)
+// Push elements
+stack <- 1
+stack <- 2
+stack <- 3
+
+echo stack  // Output: [1 2 3]
+
+// Pop element
+if len(stack) > 0 {
+    top := stack[len(stack) - 1]
+    stack = stack[:len(stack) - 1]
+    echo "Popped:", top  // Output: Popped: 3
+    echo stack           // Output: [1 2]
+}
 ```
 
-**Type inference:**
+### Using Slices as Queues
 
 ```go
-// XGo - automatic type inference
-mixed := ["hello", 123, 45.6]  // []any
+queue := []
 
-// Go - requires explicit type
-mixed := []interface{}{"hello", 123, 45.6}
+// Enqueue elements
+queue <- 1
+queue <- 2
+queue <- 3
+
+echo queue  // Output: [1 2 3]
+
+// Dequeue element
+if len(queue) > 0 {
+    front := queue[0]
+    queue = queue[1:]
+    echo "Dequeued:", front  // Output: Dequeued: 1
+    echo queue               // Output: [2 3]
+}
 ```
 
-**Accessing length:**
+### Sliding Window Pattern
 
 ```go
-// XGo
-size := nums.len
+nums := [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+windowSize := 3
 
-// Go
-size := len(nums)
+for i := 0; i <= len(nums) - windowSize; i++ {
+    window := nums[i:i + windowSize]
+    echo "Window:", window
+}
+// Output:
+// Window: [1 2 3]
+// Window: [2 3 4]
+// Window: [3 4 5]
+// ...
+```
+
+### Grouping Data
+
+```go
+// Group items by category
+items := ["apple", "banana", "carrot", "date", "eggplant"]
+groups := make(map[string][]string)
+
+for item in items {
+    firstLetter := item[0:1]
+    groups[firstLetter] <- item
+}
+
+// Access grouped data
+for category, itemList in groups {
+    echo "Category:", category
+    for item in itemList {
+        echo "  -", item
+    }
+}
 ```
 
 ## Best Practices
 
-### 1. Pre-allocate Capacity
-
-When you know the approximate size of a slice, pre-allocating capacity improves performance:
-
-```go
-// Bad practice
-result := []
-for i := 0; i < 10000; i++ {
-    result <- i
-}
-
-// Good practice
-result := make([]int, 0, 10000)
-for i := 0; i < 10000; i++ {
-    result <- i
-}
-```
-
-### 2. Use Slices Instead of Arrays
-
-Slices are more flexible than arrays and should be preferred:
-
-```go
-// Recommended
-func process(items []int) {
-    // Process slice
-}
-
-// Not recommended
-func process(items [5]int) {
-    // Process fixed-size array
-}
-```
-
-### 3. Avoid Slice Memory Leaks
-
-When creating a small slice from a large slice, the underlying array is still retained:
-
-```go
-// May cause memory leak
-func getFirstThree(data []int) []int {
-    return data[:3]  // Still references the entire underlying array
-}
-
-// Better approach
-func getFirstThree(data []int) []int {
-    result := make([]int, 3)
-    copy(result, data[:3])
-    return result
-}
-```
-
-### 4. Use Meaningful Variable Names
-
-```go
-// Bad
-s := [1, 2, 3]
-
-// Good
-scores := [85, 92, 78]
-userIds := [101, 102, 103]
-```
-
-### 5. Check Bounds
-
-```go
-nums := [1, 2, 3]
-
-// Bad - may cause runtime error
-echo nums[10]
-
-// Good - check bounds
-index := 10
-if index >= 0 && index < nums.len {
-    echo nums[index]
-} else {
-    echo "Index out of bounds"
-}
-```
-
-### 6. Use the `<-` Operator for Chaining
-
-```go
-// Leverage XGo's concise syntax
-result := []
-result <- processA()...
-result <- processB()...
-result <- processC()...
-```
-
-### 7. Avoid Modifying Slices During Iteration
-
-```go
-// Bad - may cause unexpected behavior
-for i, v in nums {
-    if v % 2 == 0 {
-        nums <- v * 2  // Modifying during iteration
-    }
-}
-
-// Good - create new slice
-result := []
-for v in nums {
-    if v % 2 == 0 {
-        result <- v * 2
-    }
-}
-```
-
-### 8. Use Slice Slicing for Efficiency
-
-```go
-// Bad - creates unnecessary copies
-first := []
-for i := 0; i < 5; i++ {
-    first <- nums[i]
-}
-
-// Good - use slicing
-first := nums[:5]
-```
-
-### 9. Clear Slices Properly
-
-```go
-// To clear a slice while keeping capacity
-nums = nums[:0]
-
-// To create a completely new empty slice
-nums = []
-```
-
-### 10. Document Slice Modifications
-
-```go
-// Good - clearly documents that the function modifies the input
-// processInPlace modifies the input slice directly
-func processInPlace(data []int) {
-    for i := 0; i < data.len; i++ {
-        data[i] *= 2
-    }
-}
-
-// Good - clearly documents that the function returns a new slice
-// processNew returns a new slice without modifying the input
-func processNew(data []int) []int {
-    result := make([]int, data.len)
-    for i, v in data {
-        result[i] = v * 2
-    }
-    return result
-}
-```
+1. **Pre-allocate capacity when size is known**: Use `make([]T, 0, size)` to avoid multiple reallocations
+2. **Use `len(slice)` and `cap(slice)`**: These are the recommended ways to get length and capacity
+3. **Check bounds before accessing**: Ensure indexes are within valid range `[0, len(slice)-1]`
+4. **Be aware of slice sharing**: Slices created by slicing share the same underlying array
+5. **Use the `<-` operator for appending**: It's more concise and idiomatic in XGo
+6. **Use meaningful variable names**: Make code self-documenting
+7. **Avoid modifying slices during iteration**: Create a new slice instead
+8. **Document slice modifications**: Make it clear whether functions modify input slices
+9. **Use deep copies when independence is needed**: Use `copy` or manual copying
+10. **Consider slice capacity for performance**: Pre-allocating can significantly improve performance for large slices
 
 ## Performance Considerations
 
 ### Slice Growth
 
-When a slice's capacity is exceeded, Go allocates a new underlying array:
+When a slice's capacity is exceeded during append operations, XGo allocates a new underlying array with increased capacity:
 
 ```go
 s := []
-echo s.cap  // 0
+echo len(s), cap(s)  // Output: 0 0
 
 s <- 1
-echo s.cap  // Usually 1
+echo len(s), cap(s)  // Output: 1 1
 
 s <- 2
-echo s.cap  // Usually 2
+echo len(s), cap(s)  // Output: 2 2
 
 s <- 3
-echo s.cap  // Usually 4 (doubles)
+echo len(s), cap(s)  // Output: 3 4 (capacity doubled)
 
 s <- 4, 5
-echo s.cap  // Usually 8 (doubles again)
+echo len(s), cap(s)  // Output: 5 8 (capacity doubled again)
 ```
 
+The exact growth strategy may vary, but typically capacity doubles when exceeded.
+
 ### Memory Efficiency
+
+Pre-allocating capacity avoids multiple reallocations:
 
 ```go
 // Inefficient - multiple reallocations
@@ -705,35 +666,72 @@ for i := 0; i < 1000; i++ {
 }
 ```
 
-## Common Pitfalls
+### Avoiding Memory Leaks
 
-### 1. Slice vs Array Confusion
+When creating a small slice from a large slice, the underlying array is still retained:
 
 ```go
-// Array - fixed size
-arr := [3]int{1, 2, 3}  // Note: [3]int, not []int
+// May cause memory leak
+func getFirstThree(data []int) []int {
+    return data[:3]  // Still references the entire underlying array
+}
 
-// Slice - dynamic size
-slice := [1, 2, 3]      // XGo syntax
+// Better approach - create independent slice
+func getFirstThree(data []int) []int {
+    result := make([]int, 3)
+    copy(result, data[:3])
+    return result
+}
 ```
 
-### 2. Unintended Sharing
+## Common Pitfalls
+
+### 1. Index Out of Bounds
+
+```go
+nums := [1, 2, 3]
+
+// This will cause a runtime error
+// echo nums[10]  // Error: index out of range
+
+// Always check bounds
+index := 10
+if index >= 0 && index < len(nums) {
+    echo nums[index]
+} else {
+    echo "Index out of bounds"
+}
+```
+
+### 2. Negative Indexing Not Supported
+
+```go
+nums := [1, 2, 3, 4, 5]
+
+// This is NOT valid in XGo
+// echo nums[-1]  // Error: invalid slice index
+
+// To access last element, use:
+echo nums[len(nums) - 1]  // Output: 5
+```
+
+### 3. Unintended Sharing
 
 ```go
 a := [1, 2, 3]
 b := a       // b references same underlying array
 b[0] = 100
 
-echo a  // [100 2 3] - a is also modified!
+echo a  // Output: [100 2 3] - a is also modified!
 
 // To avoid this, make a copy
-c := make([]int, a.len)
+c := make([]int, len(a))
 copy(c, a)
 c[0] = 200
-echo a  // [100 2 3] - a is not affected
+echo a  // Output: [100 2 3] - a is not affected
 ```
 
-### 3. Slice of Slices
+### 4. Slice of Slices Sharing
 
 ```go
 // Careful with slice of slices
@@ -744,76 +742,44 @@ matrix <- row
 matrix <- row  // Both rows reference the same underlying array!
 
 row[0] = 100
-echo matrix  // [[100 2 3] [100 2 3]] - both rows are modified!
+echo matrix  // Output: [[100 2 3] [100 2 3]] - both rows are modified!
 
-// Better approach
+// Better approach - create independent rows
 matrix := []
 matrix <- [1, 2, 3]
 matrix <- [1, 2, 3]  // Each row is independent
 ```
 
-## Advanced Patterns
-
-### Slice as Stack
+### 5. Modifying During Iteration
 
 ```go
-stack := []
-
-// Push
-stack <- 1
-stack <- 2
-stack <- 3
-
-// Pop
-if stack.len > 0 {
-    top := stack[stack.len - 1]
-    stack = stack[:stack.len - 1]
-    echo "Popped:", top
+// Avoid this - may cause unexpected behavior
+nums := [1, 2, 3, 4, 5]
+for i, v in nums {
+    if v % 2 == 0 {
+        nums <- v * 2  // Modifying during iteration - risky!
+    }
 }
-```
 
-### Slice as Queue
-
-```go
-queue := []
-
-// Enqueue
-queue <- 1
-queue <- 2
-queue <- 3
-
-// Dequeue
-if queue.len > 0 {
-    front := queue[0]
-    queue = queue[1:]
-    echo "Dequeued:", front
+// Better approach - create new slice
+result := []
+for v in nums {
+    if v % 2 == 0 {
+        result <- v * 2
+    } else {
+        result <- v
+    }
 }
-```
-
-### Sliding Window
-
-```go
-nums := [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-windowSize := 3
-
-for i := 0; i <= nums.len - windowSize; i++ {
-    window := nums[i:i + windowSize]
-    echo "Window:", window
-}
-// Output:
-// Window: [1 2 3]
-// Window: [2 3 4]
-// Window: [3 4 5]
-// ...
 ```
 
 ## Summary
 
-XGo's slices provide a more concise and intuitive syntax compared to Go, with key improvements including:
+XGo's slices provide a powerful and flexible way to work with sequences of elements. Key features include:
 
-1. **Simplified Literal Syntax** - Using `[]` instead of `{}`
-2. **Automatic Type Inference** - No need for explicit type specification
-3. **Intuitive Append Operation** - Using the `<-` operator
-4. **Property Access** - Using `.len` and `.cap` instead of functions
+1. **Simple Literal Syntax**: Use `[]` for concise slice creation
+2. **Automatic Type Inference**: No need for explicit type specification in most cases
+3. **Intuitive Append Operation**: Use the `<-` operator for adding elements
+4. **Flexible Slicing**: Create sub-slices with simple range syntax
+5. **Multiple Iteration Styles**: Choose the iteration pattern that fits your needs
 
-These improvements make XGo code more concise and readable while maintaining the same performance characteristics and underlying implementation as Go.
+By understanding these features and following best practices, you can write efficient and maintainable code that leverages the full power of XGo's slice type.
