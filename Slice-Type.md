@@ -100,9 +100,9 @@ The capacity hint doesn't limit the slice's size but helps the runtime allocate 
 - You're creating an empty slice and plan to add elements later
 - Working with codebases that consistently use `make`
 
-### Creating Slices from Arrays or Slices
+### Creating Slices from Slices
 
-You can create slices by slicing existing arrays or slices using the range syntax:
+You can create slices by slicing existing slices:
 
 ```go
 arr := [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
