@@ -46,7 +46,7 @@ class Foo:
     ...
 ```
 
-## Go+
+## XGo
 
 ```go
 type Foo struct {...}
