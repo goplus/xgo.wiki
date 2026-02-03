@@ -185,30 +185,24 @@ process                                     // all parameters optional
 
 ### Using Tuples for Keyword Arguments
 
-Tuples provide a lightweight, type-safe alternative for keyword parameters. Since tuple fields are compile-time aliases and tuples use function-like initialization syntax, they integrate naturally with XGo's keyword argument system:
-
 ```go
-type Config (timeout int, maxRetries int, debug bool)
+type Config (timeout, maxRetries int, debug bool)
 
-func run(cfg Config?) {
-    timeout := 30
-    maxRetries := 3
-    debug := false
-    if cfg != (0, 0, false) {  // check if non-zero tuple was provided
-        if cfg.timeout > 0 {
-            timeout = cfg.timeout
-        }
-        if cfg.maxRetries > 0 {
-            maxRetries = cfg.maxRetries
-        }
-        debug = cfg.debug
+func run(task int, cfg Config?) {
+    if cfg.timeout == 0 {
+        cfg.timeout = 30
     }
-    echo "Timeout:", timeout, "MaxRetries:", maxRetries, "Debug:", debug
+    if cfg.maxRetries == 0 {
+        cfg.maxRetries = 3
+    }
+    echo "timeout:", cfg.timeout, "maxRetries:", cfg.maxRetries, "debug:", cfg.debug
+    echo "task:", task
 }
 
-run timeout = 60, maxRetries = 5           // lowercase field names work
-run Timeout = 10, Debug = true             // uppercase field names work too
-run                                        // uses default values
+run 100, timeout = 60, maxRetries = 5  // timeout: 60 maxRetries: 5 debug: false
+                                        // task: 100
+run 200                                 // timeout: 30 maxRetries: 3 debug: false
+                                        // task: 200
 ```
 
 **Advantages of using tuples:**
@@ -217,7 +211,7 @@ run                                        // uses default values
 - No runtime reflection overhead
 - Consistent with XGo's unified initialization philosophy
 
-**Note:** While tuples work well for simple keyword argument scenarios, remember that tuple field names are erased at runtime (becoming `X_0`, `X_1`, etc. in reflection). For complex configurations requiring runtime reflection or serialization, consider using structs instead.
+**Note:** Tuple field names must match exactly as defined - no automatic case conversion is performed.
 
 ### Using Structs for Keyword Arguments
 
