@@ -174,7 +174,7 @@ z := transform([-3, 1, -5], abs)
 echo z // [3 1 5]
 ```
 
-## Lambda Expressions (Closures)
+## Lambda Expressions
 
 XGo provides lambda expression syntax for defining anonymous functions, offering a concise and modern approach to closures.
 
