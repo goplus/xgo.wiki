@@ -1,3 +1,5 @@
+# Functions and Closures
+
 ## Basic Function Definition
 
 Functions in XGo are defined with clear type specifications for parameters and return values:
