@@ -10,6 +10,53 @@ func add(x int, y int) int {
 echo add(2, 3) // 5
 ```
 
+### Parameter List Rules
+
+When multiple consecutive parameters share the same type, you can combine them for more concise syntax:
+
+```go
+// Verbose form: each parameter has its own type
+func add(x int, y int) int {
+    return x + y
+}
+
+// Concise form: parameters of the same type can be grouped
+func add(x, y int) int {
+    return x + y
+}
+
+// Mixed types require separate declarations
+func greet(firstName, lastName string, age int) {
+    echo firstName, lastName, "is", age, "years old"
+}
+```
+
+The same grouping rule applies to return values:
+
+```go
+// Multiple return values of the same type can be grouped
+func minMax(a, b int) (min, max int) {
+    if a < b {
+        return a, b
+    }
+    return b, a
+}
+
+// Mixed return types require separate declarations
+func divide(a, b float64) (result float64, err error) {
+    if b == 0 {
+        return 0, errors.New("division by zero")
+    }
+    return a / b, nil
+}
+```
+
+**Key points:**
+- Parameters or return values of the same type can be grouped: `x, y int` instead of `x int, y int`
+- Different types must be declared separately
+- This rule applies to both parameter lists and return value lists
+- Grouping improves readability without changing functionality
+
 ### Functions Without Return Values
 
 Functions don't always need to return values. When a function performs an action without producing a result, you can omit the return type:
