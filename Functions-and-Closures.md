@@ -1,5 +1,3 @@
-# Functions and Closures
-
 ## Basic Function Definition
 
 Functions in XGo are defined with clear type specifications for parameters and return values:
@@ -10,6 +8,32 @@ func add(x int, y int) int {
 }
 
 echo add(2, 3) // 5
+```
+
+### Functions Without Return Values
+
+Functions don't always need to return values. When a function performs an action without producing a result, you can omit the return type:
+
+```go
+func greet(name string) {
+    echo "Hello,", name
+}
+
+greet("Alice") // Hello, Alice
+```
+
+You can also explicitly return early from such functions using a bare `return` statement:
+
+```go
+func printPositive(x int) {
+    if x <= 0 {
+        return // exit early if condition not met
+    }
+    echo "Positive number:", x
+}
+
+printPositive(5)  // Positive number: 5
+printPositive(-3) // (prints nothing)
 ```
 
 ### Multiple Return Values
@@ -112,9 +136,45 @@ process "extra", 1, name = "Ken", age = 17  // variadic parameters first, then k
 process                                     // all parameters optional
 ```
 
+### Using Tuples for Keyword Arguments
+
+Tuples provide a lightweight, type-safe alternative for keyword parameters. Since tuple fields are compile-time aliases and tuples use function-like initialization syntax, they integrate naturally with XGo's keyword argument system:
+
+```go
+type Config (timeout int, maxRetries int, debug bool)
+
+func run(cfg Config?) {
+    timeout := 30
+    maxRetries := 3
+    debug := false
+    if cfg != (0, 0, false) {  // check if non-zero tuple was provided
+        if cfg.timeout > 0 {
+            timeout = cfg.timeout
+        }
+        if cfg.maxRetries > 0 {
+            maxRetries = cfg.maxRetries
+        }
+        debug = cfg.debug
+    }
+    echo "Timeout:", timeout, "MaxRetries:", maxRetries, "Debug:", debug
+}
+
+run timeout = 60, maxRetries = 5           // lowercase field names work
+run Timeout = 10, Debug = true             // uppercase field names work too
+run                                        // uses default values
+```
+
+**Advantages of using tuples:**
+- Lightweight syntax aligned with function calls
+- Compile-time field name checking
+- No runtime reflection overhead
+- Consistent with XGo's unified initialization philosophy
+
+**Note:** While tuples work well for simple keyword argument scenarios, remember that tuple field names are erased at runtime (becoming `X_0`, `X_1`, etc. in reflection). For complex configurations requiring runtime reflection or serialization, consider using structs instead.
+
 ### Using Structs for Keyword Arguments
 
-Structs provide type safety for keyword parameters:
+Structs provide type safety and full runtime reflection support for keyword parameters:
 
 ```go
 type Config struct {
@@ -213,8 +273,9 @@ Lambda expressions provide elegant, readable syntax for creating inline function
 
 XGo's function system combines powerful features:
 - Standard function definitions with multiple return values
+- Functions without return values for action-oriented operations
 - Optional and variadic parameters for flexibility
-- Keyword arguments for improved readability
+- Keyword arguments with maps, tuples, or structs for improved readability
 - Higher-order functions for functional programming patterns
 - Clean lambda expression syntax for closures
 
