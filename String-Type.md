@@ -21,7 +21,7 @@ XGo also supports raw string literals using backticks (`` ` ``). Raw strings tre
 ```go
 // Raw strings ignore escape sequences
 path := `C:\Users\Bob\Documents`  // Backslashes are literal
-regex := `\d+\.\d+`                // No need to escape backslashes
+regex := `\d+\.\d+`               // No need to escape backslashes
 
 // Multi-line raw strings
 multiline := `Line 1
