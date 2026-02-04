@@ -409,14 +409,13 @@ z := transform([-3, 1, -5], x => {
         return -x
     }
     return x
-})                                             // [3 1 5]
+})                                            // [3 1 5]
 ```
 
 **Combining values:**
 
 ```go
-func combine(a, b []int, f func(int, int) int) []int {
-    result := []int{}
+func combine(a, b []int, f func(int, int) int) (result []int) {
     for i := 0; i < len(a) && i < len(b); i++ {
         result = append(result, f(a[i], b[i]))
     }
@@ -433,9 +432,6 @@ func multiplier(factor int) func(int) int {
     return x => x * factor
 }
 
-double := multiplier(2)
-echo double(5)  // 10
-
 func counter(start int) func() int {
     count := start
     return => {
@@ -443,6 +439,9 @@ func counter(start int) func() int {
         return count
     }
 }
+
+double := multiplier(2)
+echo double(5)  // 10
 
 c := counter(0)
 echo c()  // 1
