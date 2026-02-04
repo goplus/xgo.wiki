@@ -235,16 +235,6 @@ func format(template string, args ...any) string {
 
 echo format("Hello {0}, you have {1} messages", "Alice", 5)
 // Output: Hello Alice, you have 5 messages
-
-// Building queries
-func buildQuery(table string, columns ...string) string {
-    if len(columns) == 0 {
-        return "SELECT * FROM " + table
-    }
-    return "SELECT " + strings.Join(columns, ", ") + " FROM " + table
-}
-
-echo buildQuery("users", "name", "email")  // SELECT name, email FROM users
 ```
 
 ## Keyword Arguments
