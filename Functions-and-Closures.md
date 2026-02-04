@@ -459,14 +459,14 @@ sort.Slice(products, (i, j) => products[i].Price < products[j].Price)
 
 ### Type Inference
 
-Parameter and return types are inferred from context:
+Parameter and return types are automatically inferred from context. XGo lambdas do not support explicit type annotations:
 
 ```go
-// Type inference (preferred)
+// Types are inferred from the function signature
 transform([1, 2, 3], x => x * 2)
 
-// Explicit type (optional)
-transform([1, 2, 3], (x int) => x * 2)
+// The lambda parameter type is inferred from transform's function parameter type
+// which expects func(float64) float64
 ```
 
 ### When to Use
