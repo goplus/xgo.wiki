@@ -245,7 +245,7 @@ run Timeout = 10, Debug = true             // uppercase field names work too
 run                                        // uses default values
 ```
 
-## Keyword Arguments: Rules and Best Practices
+## Rules and Best Practices
 
 ### Syntax Rules
 
@@ -257,20 +257,6 @@ When using keyword arguments, you must follow these rules:
    
 2. **Call Order Requirements**
    - When calling a function, keyword arguments must be placed after all normal parameters (including variadic parameters)
-
-```go
-// ✓ Correct: keyword parameter is the last parameter
-func process(name string, opts map[string]any?) { }
-
-// ✓ Correct: keyword parameter before variadic parameter
-func process(opts map[string]any?, args ...any) { }
-
-// ✗ Wrong: keyword parameter is not optional
-func process(opts map[string]any, args ...any) { }
-
-// ✗ Wrong: keyword parameter position is incorrect
-func process(opts map[string]any?, name string) { }
-```
 
 ```go
 // ✓ Correct call order
