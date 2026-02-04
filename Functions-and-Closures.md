@@ -201,10 +201,8 @@ func run(task int, cfg Config?) {
     echo "task:", task
 }
 
-run 100, timeout = 60, maxRetries = 5  // timeout: 60 maxRetries: 5 debug: false
-                                        // task: 100
-run 200                                 // timeout: 30 maxRetries: 3 debug: false
-                                        // task: 200
+run 100, timeout = 60, maxRetries = 5
+run 200
 ```
 
 **Best for:** Fixed parameter sets with known types, compile-time validation, optimal performance. **Recommended for most use cases.**
