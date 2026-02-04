@@ -457,6 +457,27 @@ evens := filter(numbers, x => x % 2 == 0)  // [2 4 6]
 sort.Slice(products, (i, j) => products[i].Price < products[j].Price)
 ```
 
+**Event handling:**
+
+```go
+// Event registration functions
+func OnStart(onStart func())
+func OnMsg(msg string, onMsg func())
+
+// Register event handlers with lambdas
+onStart => {
+    echo "Game started!"
+    initializeGame()
+}
+
+onMsg "game over", => {
+    echo "Game over!"
+    cleanup()
+}
+```
+
+**Note:** If a function with the lowercase name doesn't exist, XGo will automatically look for the capitalized version (e.g., if `onStart` is not defined, it tries `OnStart`). This allows for more flexible and natural function calling syntax.
+
 ### Type Inference
 
 Parameter and return types are automatically inferred from context. XGo lambdas do not support explicit type annotations:
