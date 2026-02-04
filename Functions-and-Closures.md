@@ -163,7 +163,7 @@ echo sum(2, 3, 5) // 10
 
 ## Keyword Arguments
 
-XGo supports keyword arguments syntax for improved code readability and expressiveness. When calling functions with many parameters, you can use `key=value` syntax.
+XGo supports keyword arguments syntax for improved code readability and expressiveness. When calling functions with many parameters, you can use `key = value` syntax.
 
 ### Using Maps for Keyword Arguments
 
