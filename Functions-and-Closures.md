@@ -183,6 +183,8 @@ process "extra", 1, name = "Ken", age = 17  // variadic parameters first, then k
 process                                     // all parameters optional
 ```
 
+**Best for:** Dynamic or extensible parameter sets, diverse parameter types, runtime parameter checking.
+
 ### Using Tuples for Keyword Arguments
 
 ```go
@@ -205,11 +207,7 @@ run 200                                 // timeout: 30 maxRetries: 3 debug: fals
                                         // task: 200
 ```
 
-**Advantages of using tuples:**
-- Lightweight syntax aligned with function calls
-- Compile-time field name checking
-- No runtime reflection overhead
-- Consistent with XGo's unified initialization philosophy
+**Best for:** Fixed parameter sets with known types, compile-time validation, optimal performance. **Recommended for most use cases.**
 
 **Note:** Tuple field names must match exactly as defined - no automatic case conversion is performed.
 
@@ -245,11 +243,11 @@ run Timeout = 10, Debug = true             // uppercase field names work too
 run                                        // uses default values
 ```
 
-## Rules and Best Practices
+**Best for:** Go codebase compatibility, struct features (methods, embedding, tags), runtime reflection needs.
 
-### Syntax Rules
+### Rules and Best Practices
 
-When using keyword arguments, you must follow these rules:
+**Syntax Rules:**
 
 1. **Parameter Position Requirements**
    - The keyword parameter must be an optional parameter (marked with `?`)
@@ -267,125 +265,11 @@ process "v1", "v2", key = "x"
 process key = "x", "value"  // keyword arguments must come last
 ```
 
-### Type Selection Guidelines
+**Type Selection:**
 
-Choose the appropriate keyword argument type based on your use case:
-
-#### Use Map
-
-**Best for:**
-- Variable or dynamically extensible parameter sets
-- Diverse parameter types requiring `any` flexibility
-- Runtime checking of parameter existence
-- Integration with dynamic configuration or external data sources
-
-**Advantages:**
-- Maximum flexibility - accepts any key-value pairs
-- No need to predefine all possible parameters
-
-**Disadvantages:**
-- No compile-time type checking
-- Requires runtime type assertions and existence checks
-- Typos in field names won't be caught
-
-```go
-func process(opts map[string]any?, args ...any) {
-    if name, ok := opts["name"]; ok {
-        echo "Name:", name
-    }
-    if age, ok := opts["age"]; ok {
-        echo "Age:", age
-    }
-}
-
-process name = "Ken", age = 17, extra = "data"  // can pass undefined parameters
-```
-
-#### Use Tuple (Recommended)
-
-**Best for:**
-- Fixed and well-defined parameter sets with known types
-- Compile-time type and field name validation
-- Lightweight syntax with optimal performance
-- Most regular keyword argument use cases
-
-**Advantages:**
-- Lightweight with zero runtime overhead
-- Compile-time field name and type checking
-- Concise syntax aligned with function call style
-- Consistent with XGo's unified initialization philosophy
-
-**Disadvantages:**
-- Field names must match exactly (case-sensitive)
-- No runtime reflection support
-
-```go
-type Config (timeout, maxRetries int, debug bool)
-
-func run(task int, cfg Config?) {
-    timeout := cfg.timeout
-    if timeout == 0 {
-        timeout = 30
-    }
-    echo "timeout:", timeout
-}
-
-run 100, timeout = 60, maxRetries = 5  // compile-time field name validation
-```
-
-**Why Tuple is Recommended:** Tuples are XGo's preferred design, offering the best balance between type safety and performance.
-
-#### Use Struct
-
-**Best for:**
-- Compatibility with Go programmer conventions
-- Leveraging advanced struct features (methods, embedding, tags)
-- Integration with existing Go codebases
-- Runtime reflection requirements
-
-**Advantages:**
-- Full Go struct feature support
-- Supports methods and embedding
-- Runtime reflection capability
-- Case-insensitive field names (at call site)
-
-**Disadvantages:**
-- More heavyweight compared to tuples
-- Relatively verbose syntax
-
-```go
-type Config struct {
-    Timeout    int
-    MaxRetries int
-    Debug      bool
-}
-
-func run(cfg *Config?) {
-    timeout := 30
-    if cfg != nil && cfg.Timeout > 0 {
-        timeout = cfg.Timeout
-    }
-    echo "Timeout:", timeout
-}
-
-run timeout = 60, maxRetries = 5  // case-insensitive field names
-run Timeout = 10, Debug = true    // uppercase also works
-```
-
-**Note:** Structs are primarily provided for compatibility. In pure XGo projects, prefer tuples.
-
-### Decision Flow
-
-```
-Do you need dynamic parameters or an uncertain parameter set?
-    └── Yes → Use Map
-
-Do you need Go codebase integration or struct features?
-    └── Yes → Use Struct
-
-All other cases
-    └── Use Tuple (Recommended)
-```
+- **Use Map** when you need dynamic parameters or runtime flexibility
+- **Use Tuple** for most cases - lightweight, compile-time validated, optimal performance (recommended)
+- **Use Struct** when you need Go compatibility or struct-specific features
 
 ## Higher-Order Functions
 
