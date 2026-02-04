@@ -374,39 +374,46 @@ echo z // [3 1 5]
 
 ## Lambda Expressions
 
-Lambda expressions provide a concise and elegant way to define anonymous functions inline. XGo supports both single-line and multi-line lambda syntax, making your code more expressive and readable.
+Lambda expressions provide a concise way to define anonymous functions inline using the `=>` operator.
 
-### Single-Line Lambda Syntax
-
-The basic syntax for single-line lambdas uses the `=>` operator:
+### Basic Syntax
 
 ```go
-parameter => expression
+// Single parameter (no parentheses needed)
+x => x * x
+
+// Multiple parameters (parentheses required)
+(x, y) => x + y
+
+// No parameters (no parentheses needed, just start with =>)
+=> someValue
+
+// Multi-line body
+x => {
+    result := x * 2
+    return result
+}
 ```
 
-This is perfect for simple transformations and one-line operations:
+### Common Use Cases
+
+**Transformations:**
 
 ```go
 func transform(a []float64, f func(float64) float64) []float64 {
     return [f(x) for x in a]
 }
 
-// Square each element
-y := transform([1, 2, 3], x => x*x)
-echo y // [1 4 9]
-
-// Double each element
-z := transform([1, 2, 3], x => x*2)
-echo z // [2 4 6]
-
-// Convert to percentage
-percentages := transform([0.25, 0.5, 0.75], x => x*100)
-echo percentages // [25 50 75]
+y := transform([1, 2, 3], x => x*x)           // [1 4 9]
+z := transform([-3, 1, -5], x => {
+    if x < 0 {
+        return -x
+    }
+    return x
+})                                             // [3 1 5]
 ```
 
-### Multiple Parameters
-
-Lambdas can accept multiple parameters by wrapping them in parentheses:
+**Combining values:**
 
 ```go
 func combine(a, b []int, f func(int, int) int) []int {
@@ -417,258 +424,65 @@ func combine(a, b []int, f func(int, int) int) []int {
     return result
 }
 
-// Add corresponding elements
-sums := combine([1, 2, 3], [4, 5, 6], (x, y) => x + y)
-echo sums // [5 7 9]
-
-// Multiply corresponding elements
-products := combine([2, 3, 4], [5, 6, 7], (x, y) => x * y)
-echo products // [10 18 28]
-
-// Find maximum of pairs
-maxValues := combine([3, 7, 2], [5, 4, 8], (x, y) => {
-    if x > y {
-        return x
-    }
-    return y
-})
-echo maxValues // [5 7 8]
+sums := combine([1, 2, 3], [4, 5, 6], (x, y) => x + y)  // [5 7 9]
 ```
 
-### Multi-Line Lambda Syntax
-
-For more complex logic, use the multi-line syntax with curly braces:
-
-```go
-(parameters) => {
-    // multiple statements
-    return result
-}
-```
-
-Example with conditional logic:
-
-```go
-// Absolute value transformation
-z := transform([-3, 1, -5], x => {
-    if x < 0 {
-        return -x
-    }
-    return x
-})
-echo z // [3 1 5]
-
-// Categorize numbers
-categories := transform([15, 45, 75], score => {
-    if score >= 70 {
-        return 100.0  // A grade
-    }
-    if score >= 50 {
-        return 75.0   // B grade
-    }
-    return 50.0       // C grade
-})
-echo categories // [50 75 100]
-```
-
-### Lambda Expressions in Collections
-
-Lambdas work seamlessly with collection operations:
-
-```go
-// Filtering with lambdas
-numbers := [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-evens := filter(numbers, x => x % 2 == 0)
-echo evens // [2 4 6 8 10]
-
-// Mapping with complex logic
-type Person struct {
-    Name string
-    Age  int
-}
-
-people := []Person{
-    {"Alice", 25},
-    {"Bob", 17},
-    {"Charlie", 30},
-}
-
-adults := filter(people, p => p.Age >= 18)
-names := map(adults, p => p.Name)
-echo names // ["Alice" "Charlie"]
-```
-
-### Capturing Variables (Closures)
-
-Lambda expressions can capture variables from their surrounding scope, creating closures:
+**Closures (capturing variables):**
 
 ```go
 func multiplier(factor int) func(int) int {
-    return x => x * factor  // captures 'factor' from outer scope
+    return x => x * factor
 }
 
 double := multiplier(2)
-triple := multiplier(3)
-
 echo double(5)  // 10
-echo triple(5)  // 15
-```
 
-More complex closure example:
-
-```go
 func counter(start int) func() int {
     count := start
-    return () => {
+    return => {
         count++
         return count
     }
 }
 
-c1 := counter(0)
-c2 := counter(10)
-
-echo c1()  // 1
-echo c1()  // 2
-echo c2()  // 11
-echo c1()  // 3
-echo c2()  // 12
+c := counter(0)
+echo c()  // 1
+echo c()  // 2
 ```
 
-### Practical Applications
-
-**Sorting with Custom Comparators:**
+**Sorting and filtering:**
 
 ```go
-type Product struct {
-    Name  string
-    Price float64
-}
+numbers := [1, 2, 3, 4, 5, 6]
+evens := filter(numbers, x => x % 2 == 0)  // [2 4 6]
 
-products := []Product{
-    {"Laptop", 1200},
-    {"Mouse", 25},
-    {"Keyboard", 80},
-}
-
-// Sort by price
 sort.Slice(products, (i, j) => products[i].Price < products[j].Price)
-
-// Sort by name length
-sort.Slice(products, (i, j) => len(products[i].Name) < len(products[j].Name))
 ```
 
-**Event Handlers:**
+### Type Inference
+
+Parameter and return types are inferred from context:
 
 ```go
-func onClick(handler func(x, y int)) {
-    // Simulate click at position
-    handler(100, 200)
-}
-
-onClick((x, y) => {
-    echo "Clicked at position:", x, y
-    if x > 50 && y > 50 {
-        echo "Click in bottom-right quadrant"
-    }
-})
-```
-
-**Data Pipeline Processing:**
-
-```go
-// Build a processing pipeline
-func pipeline(data []int, operations ...func(int) int) []int {
-    result := data
-    for _, op in operations {
-        result = [op(x) for x in result]
-    }
-    return result
-}
-
-data := [1, 2, 3, 4, 5]
-processed := pipeline(
-    data,
-    x => x * 2,        // double
-    x => x + 10,       // add 10
-    x => x * x,        // square
-)
-echo processed // [144 196 256 324 400]
-```
-
-**Error Handling with Lambdas:**
-
-```go
-func tryCatch(operation func() error, onError func(error)) {
-    if err := operation(); err != nil {
-        onError(err)
-    }
-}
-
-tryCatch(
-    () => {
-        // risky operation
-        return someRiskyFunction()
-    },
-    err => {
-        echo "Error occurred:", err
-        // log or handle error
-    },
-)
-```
-
-### Lambda Type Inference
-
-XGo can infer lambda parameter types from context:
-
-```go
-// Explicit type
-transform([1, 2, 3], (x int) => x * 2)
-
 // Type inference (preferred)
 transform([1, 2, 3], x => x * 2)
 
-// Return type is always inferred
-compute := (x, y) => {
-    result := x * y + 10
-    return result  // type inferred from expression
-}
+// Explicit type (optional)
+transform([1, 2, 3], (x int) => x * 2)
 ```
 
-### Best Practices
+### When to Use
 
-1. **Use single-line lambdas for simple transformations** - They're more readable and concise
-2. **Use multi-line lambdas when logic requires multiple statements** - Don't force complex logic into one line
-3. **Name lambda parameters meaningfully** - Even though they're short-lived, clear names improve readability
-4. **Avoid deeply nested lambdas** - Extract complex lambdas into named functions when needed
-5. **Be mindful of closure captures** - Captured variables can lead to unexpected behavior if mutated
+**Use lambdas for:**
+- One-off functions used inline
+- Simple transformations and filters
+- Callbacks and event handlers
+- Building processing pipelines
 
-### Comparison with Traditional Functions
-
-```go
-// Traditional function
-func square(x float64) float64 {
-    return x * x
-}
-result1 := transform([1, 2, 3], square)
-
-// Lambda expression (more concise for simple cases)
-result2 := transform([1, 2, 3], x => x*x)
-
-// Both produce the same result: [1 4 9]
-```
-
-Lambda expressions shine when:
-- The function is used only once
-- The logic is simple and self-explanatory
-- You want to keep related code together
-- Creating a named function would add unnecessary verbosity
-
-Traditional functions are better when:
-- The function is reused multiple times
-- The logic is complex and benefits from a descriptive name
-- You want to document the function's purpose with comments
-- The function is part of a public API
+**Use named functions for:**
+- Reusable logic
+- Complex operations needing documentation
+- Public APIs
 
 ## Summary
 
