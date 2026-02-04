@@ -227,8 +227,7 @@ echo max(5, 8, 3)     // 8
 func format(template string, args ...any) string {
     result := template
     for i, arg in args {
-        placeholder := "{" + string(i) + "}"
-        result = strings.Replace(result, placeholder, fmt.Sprint(arg), 1)
+        result = strings.Replace(result, "{${i}}", fmt.Sprint(arg), 1)
     }
     return result
 }
