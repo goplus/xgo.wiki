@@ -2,15 +2,15 @@ In XGo, there's a fundamental unity beneath seemingly different syntactic forms:
 
 ## The Unified Function Model
 
-Consider these three ways to write the same thing:
+Consider these three ways of invoking functions:
 
 ```go
 echo "Hello"           // Command style
 echo("Hello")          // Function call style
-3 + 4                  // Operator (conceptually +(3, 4))
+3 + 4                  // Operator style
 ```
 
-All three are function invocations at their core. The different syntaxes simply provide flexibility in how you express intent.
+While they look different, all three represent function invocations. The different syntaxes simply provide flexibility in how you express intent.
 
 ### Command Style: Natural and Intuitive
 
@@ -36,17 +36,19 @@ time.sleep(2*time.Second)
 
 **Key characteristic:** Explicit parentheses make nesting and composition clearer in complex expressions.
 
-### Operators: Syntactic Sugar
+### Operators: Mathematical Notation for Functions
 
-Operators are just a convenient shorthand for function calls:
+Operators use familiar mathematical notation:
 
 ```go
-3 + 4        // Really means +(3, 4)
-x * y        // Really means *(x, y)
-a == b       // Really means ==(a, b)
+3 + 4        // Addition
+x * y        // Multiplication
+a == b       // Equality comparison
 ```
 
-This uniform treatment means you're always calling functions—the syntax just varies for convenience.
+While operators look like special symbols, they're actually function calls in disguise. The `+` operator calls an addition function, `*` calls a multiplication function, and so on. This syntax matches mathematical conventions, making numeric code natural to read and write.
+
+**Note:** XGo allows you to define your own operators (covered in advanced topics), reinforcing that operators are truly functions at their core.
 
 ## Categories of Functions
 
@@ -86,6 +88,18 @@ panic("Fatal error: division by zero")
 ```
 
 The `panic` function stops program execution immediately—use it for unrecoverable errors.
+
+#### Operators as Built-in Functions
+
+Arithmetic and comparison operators are also built-in functions:
+
+```go
+sum := 3 + 4           // Addition operator
+product := 5 * 6       // Multiplication operator
+equal := (x == y)      // Equality operator
+```
+
+The operator syntax is designed to match mathematical notation, but conceptually these are function invocations. This is why you can define custom operators in XGo—they're not special language primitives, just functions with infix notation.
 
 ### 2. Package Functions
 
@@ -128,7 +142,7 @@ math.sqrt(16)    // Recommended
 math.Sqrt(16)    // Also works—same function
 ```
 
-**Omitting parentheses:** For zero-parameter functions, parentheses are optional:
+**Omitting parentheses:** For zero-parameter functions, parentheses are optional when using lowercase names:
 
 ```go
 import "time"
@@ -251,9 +265,10 @@ echo "Square root of 25 is", math.sqrt(25)
 // Package function + Method
 echo "Today is", time.now.weekday
 
-// Operator + Built-in + String method
+// Operator + Built-in + Method
 result := 3 + 4
-echo "Result: " + result.toString
+message := "Result: " + result.toString
+echo message.toUpper
 ```
 
 ### Command vs. Function Call Style
@@ -304,11 +319,12 @@ echo message.toUpper()
 
 ## Key Takeaways
 
-1. **Everything is a function call** at the semantic level—commands and operators are just convenient syntax
-2. **Built-in functions** like `echo` and `print` are always available
-3. **Package functions** require imports and use `package.function` syntax
-4. **Methods** are functions that belong to objects, using `object.method` syntax
-5. **Parentheses are optional** for zero-parameter functions and commands
-6. **Case doesn't matter** when calling package functions (both `math.sqrt` and `math.Sqrt` work)
+1. **Everything is a function call** at the conceptual level—commands, function calls, and operators all invoke functions
+2. **Operators use mathematical notation** but represent function calls underneath, allowing for custom operator definitions
+3. **Built-in functions** like `echo`, `print`, and operators are always available
+4. **Package functions** require imports and use `package.function` syntax
+5. **Methods** are functions that belong to objects, using `object.method` syntax
+6. **Parentheses are optional** for zero-parameter functions and commands when using lowercase names
+7. **Case doesn't matter** when calling package functions (both `math.sqrt` and `math.Sqrt` work)
 
-This unified model means once you understand one form, you understand them all. Whether you write `echo "Hello"` or `echo("Hello")` or call `time.now` or `time.now()`, you're invoking functions—just with different syntactic styles suited to different situations.
+This unified model means once you understand one form, you understand them all. Whether you write `echo "Hello"` or `echo("Hello")`, whether you use `3 + 4` or call `time.now`, you're invoking functions—just with different syntactic styles suited to different situations.
