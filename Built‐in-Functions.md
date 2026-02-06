@@ -343,7 +343,7 @@ Returns a LineReader for reading lines.
 
 ```go
 file, _ := open("data.txt")
-for line := range lines(file) {
+for line in lines(file) {
     echo line
 }
 ```
@@ -354,18 +354,18 @@ Returns a BLineReader for reading lines as byte slices.
 
 ```go
 file, _ := open("data.txt")
-for line := range blines(file) {
+for line in blines(file) {
     echo string(line)
 }
 ```
 
-**`(r io.Reader).Gop_Enum() iox.LineIter`**
+**`(r io.Reader).XGo_Enum() iox.LineIter`**
 
-Returns a LineIter for iterating over lines (supports range syntax).
+Returns a LineIter for iterating over lines (supports `for in` syntax).
 
 ```go
 file, _ := open("data.txt")
-for line := range file {
+for line in file {
     echo line
 }
 ```
@@ -381,7 +381,7 @@ When working with strings, XGo provides convenient method syntax for common oper
 Returns the number of bytes in the string.
 
 ```go
-echo "Hello".len()  // Output: 5
+echo "Hello".len  // Output: 5
 ```
 
 **`(s string).Count(substr string) int`**
@@ -400,7 +400,7 @@ echo "aaaa".count("aa")        // Output: 2
 Converts all letters to uppercase.
 
 ```go
-echo "Hello".toUpper()  // Output: HELLO
+echo "Hello".toUpper  // Output: HELLO
 ```
 
 **`(s string).ToLower() string`**
@@ -408,7 +408,7 @@ echo "Hello".toUpper()  // Output: HELLO
 Converts all letters to lowercase.
 
 ```go
-echo "Hello".toLower()  // Output: hello
+echo "Hello".toLower  // Output: hello
 ```
 
 **`(s string).ToTitle() string`**
@@ -416,7 +416,7 @@ echo "Hello".toLower()  // Output: hello
 Converts all letters to title case.
 
 ```go
-echo "hello world".toTitle()  // Output: HELLO WORLD
+echo "hello world".toTitle  // Output: HELLO WORLD
 ```
 
 **`(s string).Capitalize() string`**
@@ -424,7 +424,7 @@ echo "hello world".toTitle()  // Output: HELLO WORLD
 Capitalizes the first letter only.
 
 ```go
-echo "hello world".capitalize()  // Output: Hello world
+echo "hello world".capitalize  // Output: Hello world
 ```
 
 ### String Manipulation
@@ -471,7 +471,7 @@ echo "!!hello!!".trim("!")  // Output: hello
 Removes leading and trailing whitespace.
 
 ```go
-echo "  hello  ".trimSpace()  // Output: hello
+echo "  hello  ".trimSpace  // Output: hello
 ```
 
 **`(s string).TrimLeft(cutset string) string`**
@@ -513,7 +513,7 @@ echo "file.txt".trimSuffix(".txt")  // Output: file
 Splits string around whitespace.
 
 ```go
-echo "hello world xgo".fields()  // Output: [hello world xgo]
+echo "hello world xgo".fields  // Output: [hello world xgo]
 ```
 
 **`(s string).Split(sep string) []string`**
@@ -678,7 +678,7 @@ echo "xyz".compare("abc")  // Output: 1
 Returns double-quoted Go string literal.
 
 ```go
-echo "hello\nworld".quote()  // Output: "hello\nworld"
+echo "hello\nworld".quote  // Output: "hello\nworld"
 ```
 
 **`(s string).Unquote() (string, error)`**
@@ -686,7 +686,7 @@ echo "hello\nworld".quote()  // Output: "hello\nworld"
 Interprets string as a quoted Go string literal.
 
 ```go
-s, err := `"hello\nworld"`.unquote()
+s, err := `"hello\nworld"`.unquote
 echo s  // Output: hello
         //         world
 ```
@@ -698,7 +698,7 @@ echo s  // Output: hello
 Parses string as base-10 integer.
 
 ```go
-n, err := "42".int()
+n, err := "42".int
 if err == nil {
     echo n  // Output: 42
 }
@@ -709,7 +709,7 @@ if err == nil {
 Parses string as 64-bit signed integer.
 
 ```go
-n, err := "9223372036854775807".int64()
+n, err := "9223372036854775807".int64
 if err == nil {
     echo n
 }
@@ -720,7 +720,7 @@ if err == nil {
 Parses string as 64-bit unsigned integer.
 
 ```go
-n, err := "18446744073709551615".uint64()
+n, err := "18446744073709551615".uint64
 if err == nil {
     echo n
 }
@@ -731,7 +731,7 @@ if err == nil {
 Parses string as 64-bit floating-point number.
 
 ```go
-f, err := "3.14159".float()
+f, err := "3.14159".float
 if err == nil {
     echo f  // Output: 3.14159
 }
@@ -746,7 +746,7 @@ XGo provides String() methods for numeric types to easily convert numbers to str
 Converts int to base-10 string.
 
 ```go
-echo 42.string()  // Output: 42
+echo 42.string  // Output: 42
 ```
 
 **`(i int64).String() string`**
@@ -755,7 +755,7 @@ Converts int64 to base-10 string.
 
 ```go
 n := int64(123456789)
-echo n.string()  // Output: 123456789
+echo n.string  // Output: 123456789
 ```
 
 **`(u uint64).String() string`**
@@ -764,7 +764,7 @@ Converts uint64 to base-10 string.
 
 ```go
 n := uint64(18446744073709551615)
-echo n.string()
+echo n.string
 ```
 
 **`(f float64).String() string`**
@@ -772,7 +772,7 @@ echo n.string()
 Converts float64 to string using format 'g' with precision -1.
 
 ```go
-echo 3.14159.string()  // Output: 3.14159
+echo 3.14159.string  // Output: 3.14159
 ```
 
 ## String Slice Methods
@@ -787,7 +787,7 @@ Returns the number of elements.
 
 ```go
 words := []string{"hello", "world"}
-echo words.len()  // Output: 2
+echo words.len  // Output: 2
 ```
 
 **`(v []string).Cap() int`**
@@ -796,7 +796,7 @@ Returns the capacity.
 
 ```go
 words := make([]string, 2, 5)
-echo words.cap()  // Output: 5
+echo words.cap  // Output: 5
 ```
 
 ### Joining
@@ -819,7 +819,7 @@ Capitalizes first letter of each string.
 
 ```go
 words := []string{"hello", "world"}
-echo words.capitalize()  // Output: [Hello World]
+echo words.capitalize  // Output: [Hello World]
 ```
 
 **`(v []string).ToTitle() []string`**
@@ -828,7 +828,7 @@ Title-cases all strings.
 
 ```go
 words := []string{"hello", "world"}
-echo words.toTitle()  // Output: [HELLO WORLD]
+echo words.toTitle  // Output: [HELLO WORLD]
 ```
 
 **`(v []string).ToUpper() []string`**
@@ -837,7 +837,7 @@ Upper-cases all strings.
 
 ```go
 words := []string{"hello", "world"}
-echo words.toUpper()  // Output: [HELLO WORLD]
+echo words.toUpper  // Output: [HELLO WORLD]
 ```
 
 **`(v []string).ToLower() []string`**
@@ -846,7 +846,7 @@ Lower-cases all strings.
 
 ```go
 words := []string{"HELLO", "WORLD"}
-echo words.toLower()  // Output: [hello world]
+echo words.toLower  // Output: [hello world]
 ```
 
 ### Batch Manipulation
@@ -895,7 +895,7 @@ Removes whitespace from each string.
 
 ```go
 words := []string{"  hello  ", "  world  "}
-echo words.trimSpace()  // Output: [hello world]
+echo words.trimSpace  // Output: [hello world]
 ```
 
 **`(v []string).TrimLeft(cutset string) []string`**
@@ -945,17 +945,28 @@ XGo allows calling many standard library functions as methods on their first arg
 s := strings.ToUpper("hello")
 
 // XGo method style
-s := "hello".toUpper()
+s := "hello".toUpper
 ```
 
 Both styles work in XGo, giving you flexibility in how you write your code.
+
+### Omitting Parentheses
+
+In XGo, when calling methods or functions that take no arguments, you can omit the parentheses:
+
+```go
+echo "Hello".toUpper    // Without parentheses
+echo "Hello".toUpper()  // With parentheses (also valid)
+```
+
+Both forms are equivalent and valid. This makes the code more concise and readable.
 
 ### Error Handling
 
 Functions that parse strings (Int, Int64, Uint64, Float, Unquote) return errors for invalid input. Always check the error return value:
 
 ```go
-n, err := "123abc".int()
+n, err := "123abc".int
 if err != nil {
     errorln("Invalid number:", err)
 } else {
@@ -968,8 +979,8 @@ if err != nil {
 String operations in XGo are Unicode-aware, properly handling UTF-8 encoded text and runes:
 
 ```go
-echo "你好世界".len()        // Output: 12 (bytes)
-echo len("你好世界")         // Output: 12 (bytes)
+echo "你好世界".len        // Output: 12 (bytes)
+echo len("你好世界")       // Output: 12 (bytes)
 echo "你好世界".count("好")  // Output: 1
 ```
 
@@ -979,9 +990,27 @@ When performing batch operations on string slices, the method syntax creates a n
 
 ```go
 // Creates a new slice with all strings uppercased
-upper := words.toUpper()
+upper := words.toUpper
 
 // Original slice unchanged
 echo words  // Original values
 echo upper  // Uppercased values
+```
+
+### For In Loops
+
+XGo uses `for in` syntax for iterating over collections, which is more intuitive than Go's traditional `for range`:
+
+```go
+// Iterate over slice
+words := []string{"hello", "world", "xgo"}
+for word in words {
+    echo word
+}
+
+// Iterate over file lines
+file, _ := open("data.txt")
+for line in file {
+    echo line
+}
 ```
