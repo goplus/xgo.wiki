@@ -41,8 +41,8 @@ The language involves the following core concepts:
   - If a child node name starts with `_`, use quotes: `node."_text"` (child node) vs `node._text` (method)
 * **Cache and Performance**: Standard cache control methods for optimizing lazy query evaluation:
   - `_all` / `all`: Materialize and cache all nodes. Use when the NodeSet will be accessed multiple times.
-  - `_one` / `one`: Return only the first node with early termination. Use for existence checks or when only the first result is needed.
-  - `_single` / `single`: Return exactly one node, or error if zero or multiple nodes exist. Use for uniqueness validation (returns `ErrNotFound` or `ErrMultipleEntities`).
+  - `_one` / `one`: Assume single-result query, stop at first match. Returns NodeSet marked with `ErrNotFound` if no match. Use when you expect one result and want early termination.
+  - `_single` / `single`: Validate exactly one match. Returns NodeSet marked with `ErrNotFound` (0 matches) or `ErrMultipleEntities` (>1 matches). Use for uniqueness validation.
 
 ## Core Concepts
 
@@ -303,80 +303,87 @@ ids := [t.$id for t in targets]
 values := [t.$value for t in targets]
 ```
 
-#### `_one` / `one` - Early Termination
+#### `_one` / `one` - Early Termination with Single-Result Assumption
 
 ```go
 first := ns._one       // or ns.one in domain-specific contexts
 first, err := ns._one  // dual-value version
 ```
 
-**Purpose**: Return a NodeSet containing only the first matching node, with query evaluation stopping as soon as that first node is found.
+**Purpose**: Optimize queries when you have prior knowledge that the result should contain only one node, allowing early termination after finding the first match.
 
 **Semantics**:
-- Returns a new NodeSet containing at most one node (the first match)
-- Query evaluation terminates immediately after finding the first match
-- If no nodes match, returns an empty NodeSet (not an error)
-- Particularly efficient for large datasets or expensive queries where you only need one result
+- Returns a NodeSet (not just the first node) that can be used like any other NodeSet
+- Acts as a cache operation similar to `_all`, but stops query evaluation after finding the first match
+- **Important**: This is based on the assumption/expectation that there is exactly one matching node
+- If no nodes match: returns a NodeSet marked with `ErrNotFound` error
+- If multiple nodes match: returns the first match (does not validate uniqueness - that's `_single`'s job)
+- The returned NodeSet can be used in all normal ways (attribute access, method calls, iteration, etc.)
 
 **When to use**:
-- You only need the first result from a potentially large set
-- Checking for existence: "Does at least one matching node exist?"
-- Getting a representative sample from a collection
+- You have prior knowledge/expectation that only one node matches
+- Performance optimization for queries where you know the result should be singular
 - Early exit from expensive deep queries once a match is found
+- Existence checks where you expect at most one match
 
 **Examples**:
 ```go
-// Existence check - stops as soon as one is found
-if doc.users.*@($role == "admin")._one {
-    echo("At least one admin exists")
+// Assumption: there's only one admin (or maybe zero)
+admin := doc.users.*@($role == "admin")._one
+name := admin.$name      // Access like normal NodeSet
+email := admin.$email    // Works whether from cache or lazy evaluation
+
+// With error handling - checks if not found
+admin, err := doc.users.*@($role == "admin")._one
+if err == ErrNotFound {
+    echo("No admin user found")
+} else {
+    processAdmin(admin)
 }
 
-// Get first match efficiently from deep query
+// Existence check with error awareness
 target := doc.**.*@hasClass("error")._one
-if target {
+if target, err := target; err == nil {
     location := target.$location
     echo("First error found at:", location)
 }
 
-// Without _one, this would scan ALL products even though we only use the first
-firstMatch := doc.products.*@($price < 100)._one
-name := firstMatch.$name
-
-// Combining with attribute access
-// Note: Even without _one, attributes access first node only,
-// but _one is still beneficial for early termination of the query itself
-email := doc.users.*@($verified == true)._one.$email
+// Performance benefit: stops searching after first match
+config := doc.**.settings@($key == "api_url")._one
+value := config.$value  // Only scanned until first match, not entire tree
 ```
 
-**Performance benefit**:
+**Key Point - Not a Validator**:
+`_one` is a performance optimization based on your expectation, not a validator:
 ```go
-// Without _one: might scan millions of nodes to build the full NodeSet
-result := doc.**.*@condition  // Scans entire tree
-value := result.$attr          // But only uses first node
-
-// With _one: stops at first match
-result := doc.**.*@condition._one  // Stops after finding first match
-value := result.$attr              // Same result, much faster
+// If there are actually 3 admin users:
+admin := doc.users.*@($role == "admin")._one
+// Returns the first admin (stops after finding it)
+// Does NOT error for the other 2 admins
+// Use _single if you need to validate uniqueness
 ```
 
-#### `_single` / `single` - Enforce Uniqueness Constraint
+#### `_single` / `single` - Enforce and Validate Uniqueness
 
 ```go
 unique := ns._single       // or ns.single in domain-specific contexts  
 unique, err := ns._single  // dual-value version (recommended)
 ```
 
-**Purpose**: Return a NodeSet containing exactly one node, or return an error if the constraint is violated.
+**Purpose**: Validate that the query matches exactly one node, returning a NodeSet marked with an error if the uniqueness constraint is violated.
 
 **Semantics**:
-- If query matches exactly one node: returns NodeSet containing that node
-- If query matches zero nodes: returns `ErrNotFound` error
-- If query matches multiple nodes: returns `ErrMultipleEntities` error
-- Provides data integrity validation through query semantics
+- Returns a NodeSet (not just a node) that can be used like any other NodeSet
+- Acts as both a validator and cache operation
+- Validates the uniqueness constraint by scanning enough to determine if there are 0, 1, or >1 matches
+- If query matches exactly one node: returns a NodeSet containing that node
+- If query matches zero nodes: returns a NodeSet marked with `ErrNotFound` error
+- If query matches multiple nodes: returns a NodeSet marked with `ErrMultipleEntities` error
+- The returned NodeSet can still be used (attributes, methods, iteration), but carries the error state
 
 **When to use**:
+- You require exactly one match and want to validate this constraint
 - Working with unique identifiers (IDs, primary keys, etc.)
-- Expecting exactly one match and want to catch violations early
 - Validating data integrity and consistency
 - Preventing silent logic errors from unexpected multiple matches
 - Configuration or settings where exactly one value must exist
@@ -384,12 +391,17 @@ unique, err := ns._single  // dual-value version (recommended)
 **Examples**:
 ```go
 // Database-like unique ID lookup
+user := doc.users.*@($id == 12345)._single
+name := user.$name  // Can still use like normal NodeSet
+
+// With error handling
 user, err := doc.users.*@($id == 12345)._single
 if err == ErrNotFound {
     return errors.New("user not found")
 } else if err == ErrMultipleEntities {
     return errors.New("data corruption: duplicate user IDs")
 }
+name := user.$name
 
 // Using panic operator for cases where violation is a programming error
 config := doc.config.*@($key == "api_endpoint")._single!
@@ -400,6 +412,7 @@ primary, err := doc.settings.*@($primary == true)._single
 if err != nil {
     log.Fatal("Configuration error: ", err)
 }
+value := primary.$value
 
 // Validation in data processing
 func getUniqueOwner(doc NodeSet) (owner string, err error) {
@@ -411,49 +424,111 @@ func getUniqueOwner(doc NodeSet) (owner string, err error) {
 }
 ```
 
-**Comparison with alternatives**:
+**Comparison with `_one`**:
 ```go
-// Without _single - silently uses first, may hide bugs
-owner := doc.metadata.*@($role == "owner")
-name := owner.$name  // If multiple owners exist, which one? Bug hidden!
+// _one: assumes single result, stops at first match (no validation)
+admin := doc.users.*@($role == "admin")._one
+// If 3 admins exist: returns first one, no error
 
-// With _single - catches the issue
-owner := doc.metadata.*@($role == "owner")._single!
-name := owner.$name  // Panics if multiple owners, forces you to handle it
+// _single: validates single result, checks for multiple
+admin := doc.users.*@($role == "admin")._single
+// If 3 admins exist: returns NodeSet with ErrMultipleEntities
+```
+
+**Why it returns NodeSet, not just error**:
+The returned NodeSet can be used directly in pipelines:
+```go
+// Can chain operations even with potential errors
+value := doc.config.*@($key == key)._single.$value
+// Error propagates through the chain
+
+// Or handle errors explicitly
+config, err := doc.config.*@($key == key)._single
+if err == nil {
+    processConfig(config)  // Use as normal NodeSet
+}
 ```
 
 **Performance and Usage Guidelines**:
 
-1. **Chain cache methods at the end of query pipeline**:
+1. **Choose based on your expectations and needs**:
+   ```go
+   // Expect/assume single result, want performance → _one
+   admin := doc.users.*@($role == "admin")._one
+   name := admin.$name  // Stops at first match
+   
+   // Require exactly one result, need validation → _single
+   admin := doc.users.*@($role == "admin")._single!
+   name := admin.$name  // Errors if 0 or multiple found
+   
+   // Need all results, will use multiple times → _all
+   admins := doc.users.*@($role == "admin")._all
+   processNames([a.$name for a in admins])
+   processEmails([a.$email for a in admins])
+   ```
+
+2. **Understanding the differences**:
+   ```go
+   // Scenario: 3 admin users exist in the data
+   
+   // No cache: repeated query execution
+   admins := doc.users.*@($role == "admin")
+   // Uses first admin each time, but re-executes query
+   
+   // _one: assumes single, stops early, returns first
+   admin := doc.users.*@($role == "admin")._one
+   // Returns first admin, no error (doesn't check for others)
+   
+   // _single: validates uniqueness
+   admin := doc.users.*@($role == "admin")._single
+   // Returns NodeSet with ErrMultipleEntities
+   
+   // _all: caches all results
+   admins := doc.users.*@($role == "admin")._all
+   // Caches all 3 admins
+   ```
+
+3. **Error handling patterns**:
+   ```go
+   // _one with error check
+   result, err := doc.config.*@($key == key)._one
+   if err == ErrNotFound {
+       // Handle missing case
+   }
+   
+   // _single with full validation
+   result, err := doc.config.*@($key == key)._single
+   if err == ErrNotFound {
+       // Handle missing case
+   } else if err == ErrMultipleEntities {
+       // Handle duplicate case (data integrity issue)
+   }
+   
+   // Using panic operators when violations are bugs
+   config := doc.config.*@($key == key)._single!
+   ```
+
+4. **Chain cache methods at the end of query pipeline**:
    ```go
    // ✓ Good - apply filters first, then cache
    results := doc.users.*@($age > 18)@($country == "US")._all
+   results := doc.users.*@($age > 18)@($country == "US")._one
+   results := doc.users.*@($age > 18)@($country == "US")._single
    
-   // ✗ Less efficient - caches too much, then filters
+   // ✗ Less efficient - caches too early
    results := doc.users.*._all@($age > 18)@($country == "US")
    ```
 
-2. **Choose the right method for your use case**:
-   ```go
-   // Need all results multiple times → _all
-   users := doc.users.*._all
-   processNames([u.$name for u in users])
-   processEmails([u.$email for u in users])
-   
-   // Need just first result → _one
-   first := doc.products.*@($featured == true)._one
-   
-   // Need exactly one result → _single
-   admin := doc.users.*@($role == "admin")._single!
-   ```
-
-3. **Memory vs CPU trade-offs**:
+5. **Memory vs CPU trade-offs**:
    ```go
    // Small result sets: _all is usually fine
    admins := doc.users.*@($role == "admin")._all  // Probably <10 users
    
-   // Large result sets: consider if you really need _all
-   allUsers := doc.users.*._all  // Millions of users? May not want to cache
+   // Large result sets with uniqueness requirement: _single
+   user := doc.users.*@($id == userId)._single!  // Validates, doesn't cache all
+   
+   // Large result sets, need first: _one
+   firstMatch := doc.products.*@($price < 100)._one  // Stops early
    
    // For large sets used once: no cache needed
    for user in doc.users.* {  // Stream processing, no cache
@@ -461,47 +536,18 @@ name := owner.$name  // Panics if multiple owners, forces you to handle it
    }
    ```
 
-4. **Optimization patterns**:
-   ```go
-   // Pattern: Existence check without materialization
-   hasAdmins := doc.users.*@($role == "admin")._one  // Stops at first match
-   if hasAdmins { ... }
-   
-   // Pattern: Get unique item safely
-   setting := doc.config.*@($key == key)._single!
-   
-   // Pattern: Batch processing with cache
-   activeUsers := doc.users.*@($active == true)._all
-   sendNotifications(activeUsers)
-   updateMetrics(activeUsers)
-   logActivity(activeUsers)
-   ```
-
-5. **Error handling with _single**:
-   ```go
-   // Explicit error handling
-   node, err := ns._single
-   if err != nil {
-       // Handle ErrNotFound or ErrMultipleEntities
-   }
-   
-   // Using panic operator when violation is a bug
-   node := ns._single!
-   
-   // Using default operator (though unusual for _single)
-   node := ns._single?:defaultNode
-   ```
-
 **Performance Summary**:
 
 | Scenario | Without Cache | With `_all` | With `_one` | With `_single` |
 |----------|---------------|-------------|-------------|----------------|
-| Single access | O(n) | O(n) | O(1) avg | O(n) |
-| Multiple accesses | O(k×n) | O(n) | O(1) avg | O(n) |
+| Single access | O(n) | O(n) | O(1) avg | O(n)* |
+| Multiple accesses | O(k×n) | O(n) | O(1) avg | O(n)* |
 | Memory usage | O(1) | O(n) | O(1) | O(1) |
-| Early termination | No | No | Yes | No* |
+| Early termination | No | No | Yes | Partial** |
+| Validates uniqueness | No | No | No | Yes |
 
-*`_single` must scan enough to verify uniqueness (finds at most 2 nodes to distinguish between 1 and >1)
+*Scans enough to verify uniqueness (finds at most 2 nodes to distinguish between 1 and >1)  
+**Stops after finding 2 nodes (to detect multiple), doesn't scan entire set
 
 **Best Practices**:
 
