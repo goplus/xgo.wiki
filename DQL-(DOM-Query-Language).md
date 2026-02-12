@@ -23,7 +23,7 @@ The language involves the following core concepts:
   - `fn(args)` // Function call returning bool
   - `(condExpr)` // Parenthesized expression
   - `name` or `"elem-name"` // Pass node name to select only nodes with that name
-* **Attr**: Attributes (data carried by the node itself). Accessed via `ns.$name` syntax, which returns `(val, err)`. Supports XGo error handling operators: `$attr!` (panic if err), `$attr?: defVal` (use default value if err). Returns the attribute value from the **first node** in the NodeSet that contains this attribute. For multiple nodes, use list comprehension: `[n.$attr for n in ns]`. Attribute names may contain `-`, accessed via `ns.$"attr-name"`.
+* **Attr**: Attributes (data carried by the node itself). Accessed via `ns.$name` syntax, which returns `(val, err)`. Supports XGo error handling operators: `$attr!` (panic if err), `$attr?: defVal` (use default value if err). Returns the attribute value from the **first node** in the NodeSet that contains this attribute. For multiple nodes, use list comprehension: `[n.$attr! for n in ns]`. Attribute names may contain `-`, accessed via `ns.$"attr-name"`.
 * **Method**: Methods (general mechanism for accessing node data beyond attributes). General syntax: `ns._method(args)`. In specific DOMs where method names don't conflict with child node names, the `_` prefix can be omitted (e.g., `node.text` instead of `node._text` in HTML DOM). Combined with XGo's feature of omitting `()` in function calls, `text` or `_text` becomes a special case (equivalent to `Text()` or `XGo_text()`). Examples include `text`, `value`, `count`, etc. (or `_text`, `_value`, `_count`, in general form). If a child node name starts with `_`, use quotes to access it, e.g., `node."_text"` represents a child node named `_text`, while `node._text` calls the method.
 
 ## Core Concepts
@@ -91,7 +91,7 @@ Filters all users under 18 years old
 **Semantics**:
 - `ns.$attr` returns `(val, err)` - the value of attribute `attr` from the **first node** in the NodeSet `ns` that contains this attribute, along with an error if the attribute doesn't exist or cannot be accessed
 - If `ns` contains multiple nodes, only the first node's attribute is accessed
-- To get attributes from all nodes in the set, use list comprehension: `[n.$attr for n in ns]`
+- To get attributes from all nodes in the set, use list comprehension: `[n.$attr! for n in ns]`
 
 **Error Handling**:
 DQL integrates with XGo's error handling operators:
@@ -108,7 +108,7 @@ doc.users.*.$name?: "Unknown"  // Returns val, or "Unknown" if error
 
 // Get name attributes of all users
 [user.$name! for user in doc.users.*]  // Panics on any error
-[user.$name?: "N/A" for user in doc.users.*]  // Uses default for errors
+[user.$name?:"N/A" for user in doc.users.*]  // Uses default for errors
 ```
 
 **Notes**:
@@ -196,17 +196,17 @@ doc.users.*@($name == "john")
 doc.**.div
 
 // Get text content via method (no _ prefix in HTML DOM)
-doc.body.div.text // only get text of first div
-[div.text for div in doc.body.div] // get text of all div
+doc.body.div.text! // only get text of first div
+[div.text! for div in doc.body.div] // get text of all div
 
 // Get attribute from first matching element (with error handling)
 doc.**.a.$href       // Returns (val, err)
 doc.**.a.$href!      // Returns val, panics if error
-doc.**.a.$href?: "#"  // Returns val or "#" if error
+doc.**.a.$href?:"#"  // Returns val or "#" if error
 
 // Get attributes from all matching elements
 [a.$href! for a in doc.**.a]  // Panics on any error
-[a.$href?: "#" for a in doc.**.a]  // Uses "#" as default
+[a.$href?:"#" for a in doc.**.a]  // Uses "#" as default
 
 // Call other method
 doc.**.a.parentN(3)
@@ -228,7 +228,7 @@ root.**.file@match($name, "*.go")
 
 // Get names of all .go files (with error handling)
 [f.$name! for f in root.**.file@match($name, "*.go")]
-[f.$name?: "unknown" for f in root.**.file@match($name, "*.go")]
+[f.$name?:"unknown" for f in root.**.file@match($name, "*.go")]
 ```
 
 ## Implementation Considerations
