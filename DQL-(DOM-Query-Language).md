@@ -24,7 +24,7 @@ The language involves the following core concepts:
   - `(condExpr)` // Parenthesized expression
   - `name` or `"elem-name"` // Pass node name to select only nodes with that name
 * **Attr**: Attributes (data carried by the node itself). Accessed via `ns.$name` syntax. Attribute names may contain `-`, accessed via `ns.$"attr-name"`.
-* **Method**: Methods (general mechanism for accessing node data beyond attributes). General syntax: `ns._method`. In specific DOMs where method names don't conflict with child node names, the `_` prefix can be omitted (e.g., `node.text` instead of `node._text` in HTML DOM). Combined with XGo's feature of omitting `()` in function calls, `text` or `_text` becomes a special case (equivalent to `text()` or `_text()`). Examples include `text`, `value`, `count`, `type`, etc. (or `_text`, `_value`, `_count`, `_type` in general form). If a child node name starts with `_`, use quotes to access it, e.g., `node."_text"` represents a child node named `_text`, while `node._text` calls the method.
+* **Method**: Methods (general mechanism for accessing node data beyond attributes). General syntax: `ns._method(args)`. In specific DOMs where method names don't conflict with child node names, the `_` prefix can be omitted (e.g., `node.text` instead of `node._text` in HTML DOM). Combined with XGo's feature of omitting `()` in function calls, `text` or `_text` becomes a special case (equivalent to `Text()` or `XGo_text()`). Examples include `text`, `value`, `count`, etc. (or `_text`, `_value`, `_count`, in general form). If a child node name starts with `_`, use quotes to access it, e.g., `node."_text"` represents a child node named `_text`, while `node._text` calls the method.
 
 ## Core Concepts
 
@@ -95,7 +95,7 @@ Filters all users under 18 years old
 
 ### 5. Method
 
-**Syntax**: `ns._method` (general form) or `ns.method` (in specific DOMs)
+**Syntax**: `ns._method(args)` (general form) or `ns.method(args)` (in specific DOMs)
 
 **Notes**:
 - Methods are a general mechanism for accessing node data beyond attributes
@@ -104,14 +104,14 @@ Filters all users under 18 years old
 - **Domain-specific optimization**: In specific DOMs where method names don't conflict with child node names, the `_` prefix can be omitted
   - Example: In HTML DOM, use `node.text` instead of `node._text` to access text content
   - This makes queries more natural and concise when the context is clear
-- Combined with XGo's feature of omitting `()` in function calls, `text` or `_text` becomes a special case (equivalent to `text()` or `_text()`)
-- Examples of methods: `text`, `value`, `count`, `type`, etc. (or `_text`, `_value`, `_count`, `_type` in general form)
+- Combined with XGo's feature of omitting `()` in function calls, `text` or `_text` becomes a special case (equivalent to `Text()` or `XGo_text()`)
+- Examples of methods: `text`, `value`, `count`, etc. (or `_text`, `_value`, `_count` in general form)
 
 **Special Cases**:
 - If a child node name starts with `_`, quotes are required for access
 - Example: `node."_text"` represents a child node named `_text`
 - While `node._text` represents calling the `_text` method on the node
-- Method calls can omit parentheses: `node.text` is equivalent to `node.text()`
+- Method calls can omit parentheses: `node.text` is equivalent to `node.Text()`
 - The choice between `method` and `_method` depends on the specific DOM implementation
 
 ## Syntax Rules Summary
@@ -126,59 +126,57 @@ Filters all users under 18 years old
 | Node filtering | `ns@cond` | Conditional filtering of nodes |
 | Attribute access | `ns.$name` | Access node attributes |
 | Special attributes | `ns.$"attr-name"` | Attributes with special characters |
-| Method access | `ns._method` or `ns.method` | Call node methods (general or domain-specific) |
+| Method access | `ns._method(args)` or `ns.method(args)` | Call node methods (general or domain-specific) |
 | Special child nodes | `ns."_text"` | Access child node named `_text` |
 
 ## Query Examples
 
 ### Example 1: JSON Query
-```
+
+```go
 // Select all users
 doc.users.*
 
 // Select first user by index
 doc.users.0
 
-// Select third user's name
+// Get third user's name
 doc.users.2.$name
 
 // Select users under 18
 doc.users.*@($age < 18)
 
-// Get name attribute of a specific user
-doc.users.john.$name
-
-// Deep query all email fields
-doc.**.email
+// Select users named john
+doc.users.*@($name == "john")
 ```
 
 ### Example 2: XML/HTML Query
-```
-// Select all div elements
-doc.*.div
 
-// Select elements with class "container"
-doc.*@($class == "container")
+```go
+// Select all div elements
+doc.**.div
 
 // Get text content via method (no _ prefix in HTML DOM)
-doc.body.div.text
+doc.body.div.text // only get text of first div
+[div.text for div in doc.body.div] // get text of all div
 
-// Call other methods
-doc.body.div.value
+// Call other method
+doc.**.a.parentN(3)
 
 // In HTML DOM, these work without _ prefix since there's no conflict
 ```
 
 ### Example 3: File System Query
+
 ```
 // List all files
-root.*
+root.**.file
+
+// List all directories
+root.**.dir
 
 // Find all .go files
-root.**.*@(name("*.go"))
-
-// Get file size
-root.dir.file.$size
+root.**.file@match($name, "*.go")
 ```
 
 ## Implementation Considerations
@@ -189,14 +187,6 @@ root.dir.file.$size
 4. **Extensibility**: Support custom functions and operators
 5. **Compatibility**: Integration with existing XGo syntax and toolchain
 6. **Domain-Specific Adaptations**: Allow DOM implementations to optimize method syntax (e.g., using `text` instead of `_text` in HTML DOM when there's no naming conflict)
-
-## Next Steps
-
-1. Refine syntax specification details
-2. Design and implement parser
-3. Implement adapters for various data formats
-4. Write test cases and documentation
-5. Gather community feedback and iterate
 
 ## Conclusion
 
