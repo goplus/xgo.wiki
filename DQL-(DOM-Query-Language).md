@@ -30,6 +30,11 @@ DQL is designed as a universal query language, applicable to but not limited to:
 - **Basic access**: `ns.name`
   - Access child nodes through parent-child relationships
   
+- **Index access**: `ns.index`
+  - Access child nodes by index for list/array nodes
+  - Example: `users.0` represents the first user (0-based indexing)
+  - Similar semantics to name-based access, but for ordered collections
+  
 - **Names with hyphens**: `ns."elem-name"`
   - Use quotes when node names contain `-`
   
@@ -42,6 +47,7 @@ DQL is designed as a universal query language, applicable to but not limited to:
 **Notes**:
 - Nodes form a tree structure through parent-child relationships
 - Node names may contain `-` characters
+- List/array nodes use index-based access with 0-based indexing
 
 ### 3. Select (Node Filtering)
 
@@ -93,6 +99,7 @@ Filters all users under 18 years old
 | Operation | Syntax | Description |
 |-----------|--------|-------------|
 | Child node access | `ns.name` | Access normal child nodes |
+| Index access | `ns.index` | Access child nodes by index (0-based) |
 | Special character nodes | `ns."elem-name"` | Node names with `-` or other special characters |
 | Wildcard | `ns.*` | Select all child nodes |
 | Deep query | `ns.**.name` | Query at any level |
@@ -108,6 +115,12 @@ Filters all users under 18 years old
 ```
 // Select all users
 doc.users.*
+
+// Select first user by index
+doc.users.0
+
+// Select third user's name
+doc.users.2.$name
 
 // Select users under 18
 doc.users.*@($age < 18)
