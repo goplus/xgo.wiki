@@ -230,11 +230,11 @@ root.**.file
 root.**.dir
 
 // Find all .go files
-root.**.file@match("*.go", $name)
+root.**.file@match("*.go", $name!)
 
 // Get names of all .go files (with error handling)
-[f.$name! for f in root.**.file@match("*.go", $name)]
-[f.$name?:"unknown" for f in root.**.file@match("*.go", $name)]
+[f.$name! for f in root.**.file@match("*.go", $name!)]
+[f.$name?:"unknown" for f in root.**.file@match("*.go", $name!)]
 ```
 
 ## Implementation Considerations
