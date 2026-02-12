@@ -226,6 +226,28 @@ if age < 18 {
 
 ### 6. Cache and Query Performance
 
+**NodeSet Error State**:
+
+Before discussing cache methods, it's important to understand that NodeSet carries error state internally:
+- A NodeSet can be marked with an error (e.g., `ErrNotFound`, `ErrMultipleEntities`)
+- When a NodeSet has an internal error, all `$attr` and method calls on it return that error
+- This design eliminates the need for dual-value versions of cache methods (`_all`, `_one`, `_single`)
+- Errors propagate through the query pipeline naturally
+
+```go
+// NodeSet with internal error
+ns := doc.users.*@($id == 999)._one  // Returns NodeSet marked with ErrNotFound
+
+// Error propagates to attribute access
+name, err := ns.$name  // err == ErrNotFound
+age := ns.$age!        // Panics with ErrNotFound
+
+// Can still use the NodeSet in normal ways
+for user in ns {  // Loop doesn't execute (empty due to error)
+    // ...
+}
+```
+
 **Lazy Evaluation Background**:
 
 DQL queries use **lazy evaluation** - a NodeSet doesn't immediately execute the query operations applied to it. Instead, it stores a query plan that is executed only when the nodes are actually accessed (e.g., when iterating, accessing attributes, or calling methods).
@@ -259,8 +281,7 @@ To optimize query performance, DQL provides three standard methods for cache con
 #### `_all` / `all` - Materialize and Cache
 
 ```go
-cached := ns._all       // or ns.all in domain-specific contexts
-cached, err := ns._all  // dual-value version
+cached := ns._all  // or ns.all in domain-specific contexts
 ```
 
 **Purpose**: Execute the query immediately, materialize all matching nodes, and cache the results in the returned NodeSet.
@@ -269,6 +290,7 @@ cached, err := ns._all  // dual-value version
 - Returns a new NodeSet containing all nodes that match the query
 - The returned NodeSet is fully materialized - subsequent operations on it don't re-execute the original query
 - The original NodeSet `ns` remains lazy; only the returned NodeSet is cached
+- No dual-value version needed - NodeSet carries error state internally
 
 **When to use**:
 - The NodeSet will be traversed or accessed multiple times
@@ -306,8 +328,7 @@ values := [t.$value for t in targets]
 #### `_one` / `one` - Early Termination with Single-Result Assumption
 
 ```go
-first := ns._one       // or ns.one in domain-specific contexts
-first, err := ns._one  // dual-value version
+result := ns._one  // or ns.one in domain-specific contexts
 ```
 
 **Purpose**: Optimize queries when you have prior knowledge that the result should contain only one node, allowing early termination after finding the first match.
@@ -316,9 +337,10 @@ first, err := ns._one  // dual-value version
 - Returns a NodeSet (not just the first node) that can be used like any other NodeSet
 - Acts as a cache operation similar to `_all`, but stops query evaluation after finding the first match
 - **Important**: This is based on the assumption/expectation that there is exactly one matching node
-- If no nodes match: returns a NodeSet marked with `ErrNotFound` error
+- If no nodes match: returns a NodeSet marked internally with `ErrNotFound` error
 - If multiple nodes match: returns the first match (does not validate uniqueness - that's `_single`'s job)
 - The returned NodeSet can be used in all normal ways (attribute access, method calls, iteration, etc.)
+- **Error propagation**: If the NodeSet has an internal error (like `ErrNotFound`), all `$attr` and method calls on it will return that error
 
 **When to use**:
 - You have prior knowledge/expectation that only one node matches
@@ -330,21 +352,23 @@ first, err := ns._one  // dual-value version
 ```go
 // Assumption: there's only one admin (or maybe zero)
 admin := doc.users.*@($role == "admin")._one
-name := admin.$name      // Access like normal NodeSet
-email := admin.$email    // Works whether from cache or lazy evaluation
+name := admin.$name      // If _one returned ErrNotFound, this returns that error
+email := admin.$email    // Same - error propagates through
 
-// With error handling - checks if not found
-admin, err := doc.users.*@($role == "admin")._one
+// Error handling through attribute access
+name, err := admin.$name
 if err == ErrNotFound {
     echo("No admin user found")
-} else {
-    processAdmin(admin)
 }
 
-// Existence check with error awareness
+// Or using error operators
+name := admin.$name!              // Panics if ErrNotFound
+name := admin.$name?:"Default"    // Uses default if ErrNotFound
+
+// Existence check
 target := doc.**.*@hasClass("error")._one
-if target, err := target; err == nil {
-    location := target.$location
+location := target.$location      // Returns ErrNotFound if no error element found
+if location, err := target.$location; err == nil {
     echo("First error found at:", location)
 }
 
@@ -366,8 +390,7 @@ admin := doc.users.*@($role == "admin")._one
 #### `_single` / `single` - Enforce and Validate Uniqueness
 
 ```go
-unique := ns._single       // or ns.single in domain-specific contexts  
-unique, err := ns._single  // dual-value version (recommended)
+unique := ns._single  // or ns.single in domain-specific contexts
 ```
 
 **Purpose**: Validate that the query matches exactly one node, returning a NodeSet marked with an error if the uniqueness constraint is violated.
@@ -377,9 +400,10 @@ unique, err := ns._single  // dual-value version (recommended)
 - Acts as both a validator and cache operation
 - Validates the uniqueness constraint by scanning enough to determine if there are 0, 1, or >1 matches
 - If query matches exactly one node: returns a NodeSet containing that node
-- If query matches zero nodes: returns a NodeSet marked with `ErrNotFound` error
-- If query matches multiple nodes: returns a NodeSet marked with `ErrMultipleEntities` error
+- If query matches zero nodes: returns a NodeSet marked internally with `ErrNotFound` error
+- If query matches multiple nodes: returns a NodeSet marked internally with `ErrMultipleEntities` error
 - The returned NodeSet can still be used (attributes, methods, iteration), but carries the error state
+- **Error propagation**: If the NodeSet has an internal error, all `$attr` and method calls on it will return that error
 
 **When to use**:
 - You require exactly one match and want to validate this constraint
@@ -392,35 +416,31 @@ unique, err := ns._single  // dual-value version (recommended)
 ```go
 // Database-like unique ID lookup
 user := doc.users.*@($id == 12345)._single
-name := user.$name  // Can still use like normal NodeSet
+name := user.$name  // If _single found 0 or >1 users, this returns the error
 
-// With error handling
-user, err := doc.users.*@($id == 12345)._single
+// Error handling through attribute access
+name, err := user.$name
 if err == ErrNotFound {
     return errors.New("user not found")
 } else if err == ErrMultipleEntities {
     return errors.New("data corruption: duplicate user IDs")
 }
-name := user.$name
 
 // Using panic operator for cases where violation is a programming error
-config := doc.config.*@($key == "api_endpoint")._single!
-endpoint := config.$value
+config := doc.config.*@($key == "api_endpoint")._single
+endpoint := config.$value!  // Panics if ErrNotFound or ErrMultipleEntities
 
 // Ensure exactly one primary configuration exists
-primary, err := doc.settings.*@($primary == true)._single
+primary := doc.settings.*@($primary == true)._single
+value, err := primary.$value
 if err != nil {
     log.Fatal("Configuration error: ", err)
 }
-value := primary.$value
 
 // Validation in data processing
 func getUniqueOwner(doc NodeSet) (owner string, err error) {
-    ownerNode, err := doc.metadata.*@($role == "owner")._single
-    if err != nil {
-        return "", err
-    }
-    return ownerNode.$name, nil
+    ownerNode := doc.metadata.*@($role == "owner")._single
+    return ownerNode.$name  // Returns (name, err) - err could be ErrNotFound or ErrMultipleEntities
 }
 ```
 
@@ -428,25 +448,29 @@ func getUniqueOwner(doc NodeSet) (owner string, err error) {
 ```go
 // _one: assumes single result, stops at first match (no validation)
 admin := doc.users.*@($role == "admin")._one
-// If 3 admins exist: returns first one, no error
+name := admin.$name  // If 3 admins exist: returns first admin's name
 
 // _single: validates single result, checks for multiple
 admin := doc.users.*@($role == "admin")._single
-// If 3 admins exist: returns NodeSet with ErrMultipleEntities
+name, err := admin.$name  // If 3 admins exist: err == ErrMultipleEntities
 ```
 
 **Why it returns NodeSet, not just error**:
 The returned NodeSet can be used directly in pipelines:
 ```go
-// Can chain operations even with potential errors
+// Can chain operations - errors propagate through
 value := doc.config.*@($key == key)._single.$value
-// Error propagates through the chain
+// If _single found 0 or >1 configs, $value returns that error
 
-// Or handle errors explicitly
-config, err := doc.config.*@($key == key)._single
-if err == nil {
-    processConfig(config)  // Use as normal NodeSet
+// Or handle errors at the end
+value, err := doc.config.*@($key == key)._single.$value
+if err != nil {
+    // Handle ErrNotFound or ErrMultipleEntities
 }
+
+// Using error operators
+value := doc.config.*@($key == key)._single.$value!
+value := doc.config.*@($key == key)._single.$value?:"default"
 ```
 
 **Performance and Usage Guidelines**:
@@ -490,22 +514,31 @@ if err == nil {
 
 3. **Error handling patterns**:
    ```go
-   // _one with error check
-   result, err := doc.config.*@($key == key)._one
+   // Error propagates through NodeSet to attribute/method access
+   result := doc.config.*@($key == key)._one
+   value, err := result.$value
+   if err == ErrNotFound {
+       // Handle missing case
+   }
+   
+   // Or handle at the attribute access point
+   value, err := doc.config.*@($key == key)._one.$value
    if err == ErrNotFound {
        // Handle missing case
    }
    
    // _single with full validation
-   result, err := doc.config.*@($key == key)._single
+   result := doc.config.*@($key == key)._single
+   value, err := result.$value
    if err == ErrNotFound {
        // Handle missing case
    } else if err == ErrMultipleEntities {
        // Handle duplicate case (data integrity issue)
    }
    
-   // Using panic operators when violations are bugs
-   config := doc.config.*@($key == key)._single!
+   // Using error operators when violations are bugs
+   config := doc.config.*@($key == key)._single
+   value := config.$value!  // Panics if ErrNotFound or ErrMultipleEntities
    ```
 
 4. **Chain cache methods at the end of query pipeline**:
