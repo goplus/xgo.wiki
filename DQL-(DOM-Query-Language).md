@@ -189,7 +189,7 @@ doc.users.2.$name!
 doc.users.*@($age!.int! < 18)
 
 // Select users named john
-doc.users.*@($name == "john")
+doc.users.*@($name! == "john")
 
 // Get ages of all users under 18
 [user.$age! for user in doc.users.*@($age!.int! < 18)]
