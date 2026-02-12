@@ -281,7 +281,7 @@ cached, err := ns._all  // dual-value version
 // Without cache - inefficient for multiple accesses
 users := doc.users.*@($active == true)
 for name in [u.$name for u in users] {      // Query execution #1
-    println(name)
+    echo(name)
 }
 for email in [u.$email for u in users] {    // Query execution #2
     sendEmail(email)
@@ -290,7 +290,7 @@ for email in [u.$email for u in users] {    // Query execution #2
 // With cache - query executes once
 users := doc.users.*@($active == true)._all
 for name in [u.$name for u in users] {      // Uses cached nodes
-    println(name)
+    echo(name)
 }
 for email in [u.$email for u in users] {    // Uses cached nodes
     sendEmail(email)
@@ -328,14 +328,14 @@ first, err := ns._one  // dual-value version
 ```go
 // Existence check - stops as soon as one is found
 if doc.users.*@($role == "admin")._one {
-    println("At least one admin exists")
+    echo("At least one admin exists")
 }
 
 // Get first match efficiently from deep query
 target := doc.**.*@hasClass("error")._one
 if target {
     location := target.$location
-    println("First error found at:", location)
+    echo("First error found at:", location)
 }
 
 // Without _one, this would scan ALL products even though we only use the first
