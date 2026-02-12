@@ -23,8 +23,8 @@ The language involves the following core concepts:
   - `fn(args)` // Function call returning bool
   - `(condExpr)` // Parenthesized expression
   - `name` or `"elem-name"` // Pass node name to select only nodes with that name
-* **Attr**: Attributes (data carried by the node itself). Accessed via `ns.$name` syntax, which returns `(val, err)`. Supports XGo error handling operators: `$attr!` (panic if err), `$attr?:defVal` (use default value if err). Returns the attribute value from the **first node** in the NodeSet that contains this attribute. For multiple nodes, use list comprehension: `[n.$attr! for n in ns]`. Attribute names may contain `-`, accessed via `ns.$"attr-name"`.
-* **Method**: Methods (general mechanism for accessing node data beyond attributes). General syntax: `ns._method(args)`. In specific DOMs where method names don't conflict with child node names, the `_` prefix can be omitted (e.g., `node.text` instead of `node._text` in HTML DOM). Combined with XGo's feature of omitting `()` in function calls, `text` or `_text` becomes a special case (equivalent to `Text()` or `XGo_text()`). Examples include `text`, `value`, `count`, etc. (or `_text`, `_value`, `_count`, in general form). If a child node name starts with `_`, use quotes to access it, e.g., `node."_text"` represents a child node named `_text`, while `node._text` calls the method.
+* **Attr**: Attributes (data carried by the node itself). Accessed via `ns.$name` syntax, which returns `(val, err)`. Supports XGo error handling operators: `$attr!` (panic if err), `$attr?:defVal` (use default value if err). Returns the attribute value from the **first node** in the NodeSet. For multiple nodes, use list comprehension: `[n.$attr! for n in ns]`. Attribute names may contain `-`, accessed via `ns.$"attr-name"`.
+* **Method**: Methods (general mechanism for accessing node data beyond attributes). General syntax: `ns._method(args)`. In specific DOMs where method names don't conflict with child node names, the `_` prefix can be omitted (e.g., `node.text` instead of `node._text` in HTML DOM). Combined with XGo's feature of omitting `()` in function calls, `text` or `_text` becomes a special case (equivalent to `Text()` or `XGo_text()`). Examples include `text`, `value`, `count`, etc. (or `_text`, `_value`, `_count`, in general form). Methods operate on the **first node** in the NodeSet. If a child node name starts with `_`, use quotes to access it, e.g., `node."_text"` represents a child node named `_text`, while `node._text` calls the method.
 
 ## Core Concepts
 
@@ -89,8 +89,9 @@ Filters all users under 18 years old
 **Syntax**: `ns.$name`
 
 **Semantics**:
-- `ns.$attr` returns `(val, err)` - the value of attribute `attr` from the **first node** in the NodeSet `ns` that contains this attribute, along with an error if the attribute doesn't exist or cannot be accessed
-- If `ns` contains multiple nodes, only the first node's attribute is accessed
+- `ns.$attr` returns `(val, err)` - the value of attribute `attr` from the **first node** in the NodeSet `ns`, along with an error if the attribute doesn't exist or cannot be accessed on that first node
+- Data access always operates on the first node only, regardless of whether that node has the requested attribute
+- If `ns` contains multiple nodes, only the first node is considered
 - To get attributes from all nodes in the set, use list comprehension: `[n.$attr! for n in ns]`
 
 **Error Handling**:
@@ -101,10 +102,10 @@ DQL integrates with XGo's error handling operators:
 
 **Examples**:
 ```go
-// Get the name attribute with error handling
-doc.users.*.$name       // Returns (val, err)
-doc.users.*.$name!      // Returns val, panics if error
-doc.users.*.$name?:"Unknown"  // Returns val, or "Unknown" if error
+// Get the name attribute with error handling (from first node)
+doc.users.*.$name       // Returns (val, err) from first node
+doc.users.*.$name!      // Returns val from first node, panics if error
+doc.users.*.$name?:"Unknown"  // Returns val from first node, or "Unknown" if error
 
 // Get name attributes of all users
 [user.$name! for user in doc.users.*]  // Panics on any error
@@ -115,12 +116,17 @@ doc.users.*.$name?:"Unknown"  // Returns val, or "Unknown" if error
 - Access data carried by the node itself
 - Attribute names may contain `-`, use quotes in this case: `ns.$"attr-name"`
 - Attributes are node metadata
-- For single-value access on multi-node sets, only the first node is considered
-- Error handling is essential when attributes may not exist on all nodes
+- Always operates on the first node in the NodeSet, even if that node doesn't have the attribute
+- Error handling is essential when attributes may not exist on the first node
 
 ### 5. Method
 
 **Syntax**: `ns._method(args)` (general form) or `ns.method(args)` (in specific DOMs)
+
+**Semantics**:
+- Methods operate on the **first node** in the NodeSet `ns`
+- If `ns` contains multiple nodes, only the first node's method is called
+- To call methods on all nodes, use list comprehension: `[n.method(args) for n in ns]`
 
 **Notes**:
 - Methods are a general mechanism for accessing node data beyond attributes
@@ -150,10 +156,10 @@ doc.users.*.$name?:"Unknown"  // Returns val, or "Unknown" if error
 | Deep query | `ns.**.name` | Query at any level |
 | Node filtering | `ns@cond` | Conditional filtering of nodes |
 | Attribute access | `ns.$name` | Access node attributes (first node only, returns `(val, err)`) |
-| Attribute with panic | `ns.$name!` | Access attribute, panic if error |
-| Attribute with default | `ns.$name?:defVal` | Access attribute, use `defVal` if error |
+| Attribute with panic | `ns.$name!` | Access attribute from first node, panic if error |
+| Attribute with default | `ns.$name?:defVal` | Access attribute from first node, use `defVal` if error |
 | Special attributes | `ns.$"attr-name"` | Attributes with special characters |
-| Method access | `ns._method(args)` or `ns.method(args)` | Call node methods (general or domain-specific) |
+| Method access | `ns._method(args)` or `ns.method(args)` | Call node methods on first node (general or domain-specific) |
 | Special child nodes | `ns."_text"` | Access child node named `_text` |
 
 ## Query Examples
@@ -168,9 +174,9 @@ doc.users.*
 doc.users.0
 
 // Get first user's name (with error handling)
-doc.users.*.$name       // Returns (val, err)
-doc.users.*.$name!      // Returns val, panics if error
-doc.users.*.$name?:"Unknown"  // Returns val or "Unknown" if error
+doc.users.*.$name       // Returns (val, err) from first node in the set
+doc.users.*.$name!      // Returns val from first node, panics if error
+doc.users.*.$name?:"Unknown"  // Returns val from first node or "Unknown" if error
 
 // Get third user's name specifically
 doc.users.2.$name!
@@ -195,20 +201,20 @@ doc.users.*@($name == "john")
 // Select all div elements
 doc.**.div
 
-// Get text content via method (no _ prefix in HTML DOM)
+// Get text content via method (operates on first div only)
 doc.body.div.text! // only get text of first div
 [div.text! for div in doc.body.div] // get text of all div
 
 // Get attribute from first matching element (with error handling)
-doc.**.a.$href       // Returns (val, err)
-doc.**.a.$href!      // Returns val, panics if error
-doc.**.a.$href?:"#"  // Returns val or "#" if error
+doc.**.a.$href       // Returns (val, err) from first node
+doc.**.a.$href!      // Returns val from first node, panics if error
+doc.**.a.$href?:"#"  // Returns val from first node or "#" if error
 
 // Get attributes from all matching elements
 [a.$href! for a in doc.**.a]  // Panics on any error
 [a.$href?:"#" for a in doc.**.a]  // Uses "#" as default
 
-// Call other method
+// Call method (operates on first node only)
 doc.**.a.parentN(3)
 
 // In HTML DOM, these work without _ prefix since there's no conflict
@@ -239,9 +245,9 @@ root.**.file@match("*.go", $name)
 4. **Extensibility**: Support custom functions and operators
 5. **Compatibility**: Integration with existing XGo syntax and toolchain
 6. **Domain-Specific Adaptations**: Allow DOM implementations to optimize method syntax (e.g., using `text` instead of `_text` in HTML DOM when there's no naming conflict)
-7. **First-node Semantics**: Clearly document and handle the first-node behavior of attribute access on multi-node sets
+7. **First-node Semantics**: All data access operations (attributes and methods) operate exclusively on the first node in the NodeSet. This provides consistent, predictable behavior and requires explicit iteration (e.g., list comprehension) when multi-node access is needed.
 8. **Error Propagation**: Ensure proper error propagation in list comprehensions and nested queries
 
 ## Conclusion
 
-DQL provides XGo with a unified, powerful, and flexible query interface that simplifies operations on various structured data, improving development efficiency and code readability.
+DQL provides XGo with a unified, powerful, and flexible query interface that simplifies operations on various structured data, improving development efficiency and code readability. The first-node semantics for all data access operations ensures predictable behavior and encourages explicit handling of multi-node scenarios through list comprehensions.
