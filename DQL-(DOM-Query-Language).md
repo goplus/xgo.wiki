@@ -19,7 +19,7 @@ The language involves the following core concepts:
 
 * **NodeSet**: Node set (`ns NodeSet`). Both input and output of Query operations are NodeSet. The initial query node set typically contains only the root node, referred to as `doc NodeSet`.
 * **Child**: Child nodes. Nodes form a tree structure through parent-child relationships. Child nodes can be accessed via `ns.name` syntax. Node names may contain `-`, accessed via `ns."elem-name"`. Wildcard syntax (`ns.*`) selects any child node. Use `ns.**.name` to query nodes named `name` at any level within the `ns` subtree. Index access `ns.index` for list/array nodes (e.g., `users.0` for the first user).
-* **Select**: Node filtering. Syntax: `ns@cond`. Example: `user@($age < 18)` filters all users under 18 years old. Conditions can be:
+* **Select**: Node filtering. Syntax: `ns@cond`. Example: `user@($age! < 18)` filters all users under 18 years old. Conditions can be:
   - `fn(args)` // Function call returning bool
   - `(condExpr)` // Parenthesized expression
   - `name` or `"elem-name"` // Pass node name to select only nodes with that name
@@ -68,7 +68,7 @@ The language involves the following core concepts:
 
 **Example**: 
 ```
-user@($age < 18)
+user@($age! < 18)
 ```
 Filters all users under 18 years old
 
@@ -180,13 +180,13 @@ doc.users.2.$name!
 [user.$name?:"N/A" for user in doc.users.*]
 
 // Select users under 18
-doc.users.*@($age < 18)
+doc.users.*@($age!.int! < 18)
 
 // Select users named john
 doc.users.*@($name == "john")
 
 // Get ages of all users under 18
-[user.$age! for user in doc.users.*@($age < 18)]
+[user.$age! for user in doc.users.*@($age!.int! < 18)]
 ```
 
 ### Example 2: XML/HTML Query
