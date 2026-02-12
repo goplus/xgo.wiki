@@ -23,7 +23,7 @@ The language involves the following core concepts:
   - `fn(args)` // Function call returning bool
   - `(condExpr)` // Parenthesized expression
   - `name` or `"elem-name"` // Pass node name to select only nodes with that name
-* **Attr**: Attributes (data carried by the node itself). Accessed via `ns.$name` syntax, which returns `(val, err)`. Supports XGo error handling operators: `$attr!` (panic if err), `$attr?: defVal` (use default value if err). Returns the attribute value from the **first node** in the NodeSet that contains this attribute. For multiple nodes, use list comprehension: `[n.$attr! for n in ns]`. Attribute names may contain `-`, accessed via `ns.$"attr-name"`.
+* **Attr**: Attributes (data carried by the node itself). Accessed via `ns.$name` syntax, which returns `(val, err)`. Supports XGo error handling operators: `$attr!` (panic if err), `$attr?:defVal` (use default value if err). Returns the attribute value from the **first node** in the NodeSet that contains this attribute. For multiple nodes, use list comprehension: `[n.$attr! for n in ns]`. Attribute names may contain `-`, accessed via `ns.$"attr-name"`.
 * **Method**: Methods (general mechanism for accessing node data beyond attributes). General syntax: `ns._method(args)`. In specific DOMs where method names don't conflict with child node names, the `_` prefix can be omitted (e.g., `node.text` instead of `node._text` in HTML DOM). Combined with XGo's feature of omitting `()` in function calls, `text` or `_text` becomes a special case (equivalent to `Text()` or `XGo_text()`). Examples include `text`, `value`, `count`, etc. (or `_text`, `_value`, `_count`, in general form). If a child node name starts with `_`, use quotes to access it, e.g., `node."_text"` represents a child node named `_text`, while `node._text` calls the method.
 
 ## Core Concepts
@@ -96,7 +96,7 @@ Filters all users under 18 years old
 **Error Handling**:
 DQL integrates with XGo's error handling operators:
 - `$attr!` - Panic if error occurs (equivalent to `panic if err`)
-- `$attr?: defVal` - Return `defVal` if error occurs (equivalent to `defVal if err else val`)
+- `$attr?:defVal` - Return `defVal` if error occurs (equivalent to `defVal if err else val`)
 - `$attr` - Return `(val, err)` tuple for manual handling
 
 **Examples**:
@@ -104,7 +104,7 @@ DQL integrates with XGo's error handling operators:
 // Get the name attribute with error handling
 doc.users.*.$name       // Returns (val, err)
 doc.users.*.$name!      // Returns val, panics if error
-doc.users.*.$name?: "Unknown"  // Returns val, or "Unknown" if error
+doc.users.*.$name?:"Unknown"  // Returns val, or "Unknown" if error
 
 // Get name attributes of all users
 [user.$name! for user in doc.users.*]  // Panics on any error
@@ -151,7 +151,7 @@ doc.users.*.$name?: "Unknown"  // Returns val, or "Unknown" if error
 | Node filtering | `ns@cond` | Conditional filtering of nodes |
 | Attribute access | `ns.$name` | Access node attributes (first node only, returns `(val, err)`) |
 | Attribute with panic | `ns.$name!` | Access attribute, panic if error |
-| Attribute with default | `ns.$name?: defVal` | Access attribute, use `defVal` if error |
+| Attribute with default | `ns.$name?:defVal` | Access attribute, use `defVal` if error |
 | Special attributes | `ns.$"attr-name"` | Attributes with special characters |
 | Method access | `ns._method(args)` or `ns.method(args)` | Call node methods (general or domain-specific) |
 | Special child nodes | `ns."_text"` | Access child node named `_text` |
@@ -170,14 +170,14 @@ doc.users.0
 // Get first user's name (with error handling)
 doc.users.*.$name       // Returns (val, err)
 doc.users.*.$name!      // Returns val, panics if error
-doc.users.*.$name?: "Unknown"  // Returns val or "Unknown" if error
+doc.users.*.$name?:"Unknown"  // Returns val or "Unknown" if error
 
 // Get third user's name specifically
 doc.users.2.$name!
 
 // Get all users' names (list comprehension with error handling)
 [user.$name! for user in doc.users.*]
-[user.$name?: "N/A" for user in doc.users.*]
+[user.$name?:"N/A" for user in doc.users.*]
 
 // Select users under 18
 doc.users.*@($age < 18)
