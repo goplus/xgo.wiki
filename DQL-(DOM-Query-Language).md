@@ -18,7 +18,7 @@ DQL is designed as a universal query language, applicable to but not limited to:
 The language involves the following core concepts:
 
 * **NodeSet**: Node set (`ns NodeSet`). Both input and output of Query operations are NodeSet. The initial query node set typically contains only the root node, referred to as `doc NodeSet`.
-* **Child**: Child nodes. Nodes form a tree structure through parent-child relationships. Child nodes can be accessed via `ns.name` syntax. Node names may contain `-`, accessed via `ns."elem-name"`. Wildcard syntax (`ns.*`) selects any child node. Use `ns.**.name` to query nodes named `name` at any level within the `ns` subtree. Index access `ns.index` for list/array nodes (e.g., `users.0` for the first user).
+* **Child**: Child nodes. Nodes form a tree structure through parent-child relationships. Child nodes can be accessed via `ns.name` syntax. Node names may contain `-`, accessed via `ns."elem-name"`. Wildcard syntax (`ns.*`) selects any child node. Use `ns.**.name` to query nodes named `name` at any level within the `ns` subtree. Index access `ns[index]` for list/array nodes (e.g., `users[0]` for the first user).
 * **Select**: Node filtering. Syntax: `ns@cond`. Example: `user@($age < 18)` filters all users under 18 years old. Conditions can be:
   - `fn(args)` // Function call returning bool
   - `(condExpr)` // Parenthesized expression
@@ -61,9 +61,9 @@ The language involves the following core concepts:
 - **Basic access**: `ns.name`
   - Access child nodes through parent-child relationships
   
-- **Index access**: `ns.index`
-  - Access child nodes by index for list/array nodes
-  - Example: `users.0` represents the first user (0-based indexing)
+- **Index access**: `ns[index]`
+  - Access child nodes by index for list/array nodes using bracket notation
+  - Example: `users[0]` represents the first user (0-based indexing)
   - Similar semantics to name-based access, but for ordered collections
   
 - **Names with hyphens**: `ns."elem-name"`
@@ -78,7 +78,7 @@ The language involves the following core concepts:
 **Notes**:
 - Nodes form a tree structure through parent-child relationships
 - Node names may contain `-` characters
-- List/array nodes use index-based access with 0-based indexing
+- List/array nodes use index-based access with bracket notation and 0-based indexing
 
 ### 3. Select (Node Filtering)
 
@@ -596,7 +596,7 @@ value := doc.config.*@($key == key)._single.$value?:"default"
 | Operation | Syntax | Description |
 |-----------|--------|-------------|
 | Child node access | `ns.name` | Access normal child nodes |
-| Index access | `ns.index` | Access child nodes by index (0-based) |
+| Index access | `ns[index]` | Access child nodes by index (0-based, bracket notation) |
 | Special character nodes | `ns."elem-name"` | Node names with `-` or other special characters |
 | Wildcard | `ns.*` | Select all child nodes |
 | Deep query | `ns.**.name` | Query at any level |
@@ -626,7 +626,7 @@ value := doc.config.*@($key == key)._single.$value?:"default"
 doc.users.*
 
 // Select first user by index
-doc.users.0
+doc.users[0]
 
 // Get first user's name
 name := doc.users.*.$name                    // Single-value (defaults to zero value)
@@ -635,7 +635,7 @@ name := doc.users.*.$name!                   // Panic on error
 name := doc.users.*.$name?:"Unknown"         // Custom default
 
 // Get third user's name specifically
-name := doc.users.2.$name
+name := doc.users[2].$name
 
 // Get all users' names (list comprehension)
 names := [user.$name for user in doc.users.*]              // Uses zero value as default
