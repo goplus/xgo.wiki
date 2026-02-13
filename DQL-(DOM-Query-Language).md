@@ -61,13 +61,13 @@ The language involves the following core concepts:
 - **Basic access**: `ns.name`
   - Access child nodes through parent-child relationships
   
+- **Names with hyphens**: `ns."elem-name"`
+  - Use quotes when node names contain `-`
+  
 - **Index access**: `ns[index]`
   - Access child nodes by index for list/array nodes using bracket notation
   - Example: `users[0]` represents the first user (0-based indexing)
   - Similar semantics to name-based access, but for ordered collections
-  
-- **Names with hyphens**: `ns."elem-name"`
-  - Use quotes when node names contain `-`
   
 - **Wildcard**: `ns.*`
   - Select any child node
