@@ -44,7 +44,7 @@ for user in doc.XGo_Elem("users").XGo_Child().XGo_Enum() { ... }
 
 **Purpose**: Extract the first node from a NodeSet
 
-**DQL Syntax**: `ns._first` (without parentheses)
+**DQL Syntax**: `ns._first`
 
 **Semantics**:
 - Returns the first (or only) node from the NodeSet
@@ -53,11 +53,8 @@ for user in doc.XGo_Elem("users").XGo_Child().XGo_Enum() { ... }
 
 **DQL Usage**:
 ```go
-// User can call directly (without parentheses)
+// User can call directly
 node, err := ns._first
-
-// With parentheses, must use full method name
-node, err := ns.XGo_first()
 
 // Also used by compiler in conditional select transformations
 ```
@@ -77,7 +74,7 @@ if __xgo_val, __xgo_err := self.XGo_first(); __xgo_err == nil {
 
 **Requirements**:
 - Must return the first node in the set
-- Must return error if NodeSet is empty
+- Must return `dql.ErrNotFound` if NodeSet is empty
 - Must propagate internal error state if present
 - `NodeType` is domain-specific (the actual node type for this implementation)
 - Should be efficient (O(1) if possible)
@@ -252,7 +249,7 @@ NodeSet_Cast(func(__xgo_yield func(NodeType) bool) {
 
 ### Conditional Select (Compiler-Provided)
 
-**DQL Syntax**: `ns@(expression)` or `ns@fn(args)`
+**DQL Syntax**: `ns@(condExpr)` or `ns@fn(args)`
 
 **Semantics**:
 - Filters nodes based on arbitrary boolean condition
@@ -266,20 +263,6 @@ NodeSet_Cast(func(__xgo_yield func(NodeType) bool) {
     users.XGo_Enum()(func(self NodeSet) bool {
         // Condition evaluation depends on available version
         if self.XGo_Attr__0("age") < 18 {  // Single-value version
-            if __xgo_val, __xgo_err := self.XGo_first(); __xgo_err == nil {
-                if !__xgo_yield(__xgo_val) {
-                    return false
-                }
-            }
-        }
-        return true
-    })
-})
-
-// Or with explicit error handling:
-NodeSet_Cast(func(__xgo_yield func(NodeType) bool) {
-    users.XGo_Enum()(func(self NodeSet) bool {
-        if age, err := self.XGo_Attr__1("age"); err == nil && age < 18 {
             if __xgo_val, __xgo_err := self.XGo_first(); __xgo_err == nil {
                 if !__xgo_yield(__xgo_val) {
                     return false
@@ -459,9 +442,11 @@ Most methods should provide two versions:
 **Special Case - Child Nodes Starting with `_`**:
 ```go
 // DQL: node."_text"
+// Compiles to: node.XGo_Elem("_text")
 // Accesses child node named "_text"
 
 // DQL: node._text
+// Compiles to: node.XGo_text()
 // Calls XGo_text() method
 ```
 
@@ -679,32 +664,9 @@ var (
 ```
 
 These errors are used by:
+- `XGo_first()`: returns `dql.ErrNotFound` when no matches
 - `XGo_one()` / `One()`: returns `dql.ErrNotFound` when no matches
 - `XGo_single()` / `Single()`: returns `dql.ErrNotFound` (0 matches) or `dql.ErrMultipleEntities` (>1 matches)
-
-**Usage**:
-```go
-import "github.com/goplus/dql"
-
-func (ns MyNodeSet) XGo_one() MyNodeSet {
-    // ...
-    if len(nodes) == 0 {
-        return MyNodeSet{err: dql.ErrNotFound}
-    }
-    // ...
-}
-
-func (ns MyNodeSet) XGo_single() MyNodeSet {
-    // ...
-    if len(nodes) == 0 {
-        return MyNodeSet{err: dql.ErrNotFound}
-    }
-    if len(nodes) > 1 {
-        return MyNodeSet{err: dql.ErrMultipleEntities}
-    }
-    // ...
-}
-```
 
 ---
 
@@ -766,7 +728,7 @@ func (ns NodeSet) XGo_Attr__0(name string) string
 func (ns NodeSet) XGo_Attr__0(name string) any
 
 // Typed
-func (ns NodeSet) XGo_Attr__0(name string) AttrValue
+func (ns NodeSet) XGo_Attr__0(name string) ValueType
 ```
 
 ---
@@ -777,12 +739,12 @@ The `NodeType` in `XGo_first()` and `NodeSet_Cast` is domain-specific:
 
 ```go
 // HTML DOM
-func (ns HTMLNodeSet) XGo_first() (*HTMLNode, error)
-func HTMLNodeSet_Cast(seq func(func(*HTMLNode) bool)) HTMLNodeSet
+func (ns NodeSet) XGo_first() (*HTMLNode, error)
+func NodeSet_Cast(seq func(func(*HTMLNode) bool)) NodeSet
 
 // JSON DOM
-func (ns JSONNodeSet) XGo_first() (*JSONNode, error)
-func JSONNodeSet_Cast(seq func(func(*JSONNode) bool)) JSONNodeSet
+func (ns NodeSet) XGo_first() (*JSONNode, error)
+func NodeSet_Cast(seq func(func(*JSONNode) bool)) NodeSet
 ```
 
 ---
