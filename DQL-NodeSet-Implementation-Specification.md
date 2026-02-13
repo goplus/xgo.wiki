@@ -82,24 +82,59 @@ if __xgo_val, __xgo_err := self.XGo_first(); __xgo_err == nil {
 
 ---
 
-### NodeSet_Cast Function
+### Type Conversion Function
 
-**Signature**: `func NodeSet_Cast(seq func(func(NodeType) bool)) NodeSet`
+#### `NodeSet_Cast(seq func(func(NodeType) bool)) NodeSet`
 
-**Purpose**: Construct a NodeSet from an iterator sequence function
+**Purpose**: Enable XGo type conversion syntax for constructing NodeSet from sequence functions
+
+**XGo Type Conversion Syntax**:
+
+In XGo, if a function named `TypeName_Cast(SourceType) TypeName` exists, users can use the type conversion syntax:
+```go
+result := TypeName(sourceValue)  // Equivalent to TypeName_Cast(sourceValue)
+```
+
+For NodeSet, this means:
+```go
+// If this function exists:
+func NodeSet_Cast(seq func(func(NodeType) bool)) NodeSet
+
+// Users can write:
+ns := NodeSet(mySequence)  // Converts sequence to NodeSet
+```
 
 **Semantics**:
 - Takes a sequence function that yields nodes via a callback
 - Returns a NodeSet containing the yielded nodes
-- Used by compiler to transform conditional select operations
+- This is a **public API** that users can directly use
+- Also used internally by the compiler for conditional select operations
 
-**DQL Usage**: Not directly accessible by users; used by compiler
+**User-Facing Usage**:
+```go
+// User creates a sequence function
+mySeq := func(yield func(NodeType) bool) {
+    // Generate nodes...
+    for _, node := range someNodes {
+        if !yield(node) {
+            return  // Early termination
+        }
+    }
+}
 
-**Compiler Usage**:
+// User converts it to NodeSet using type conversion syntax
+ns := NodeSet(mySeq)
+
+// Now can use DQL syntax on ns
+name := ns.$name
+for child in ns.* { ... }
+```
+
+**Compiler-Generated Usage**:
 ```go
 // DQL: users@($age < 18)
 // Compiles to:
-NodeSet_Cast(func(__xgo_yield func(NodeType) bool) {
+NodeSet(func(__xgo_yield func(NodeType) bool) {
     users.XGo_Enum()(func(self NodeSet) bool {
         if self.XGo_Attr__0("age") < 18 {
             if __xgo_val, __xgo_err := self.XGo_first(); __xgo_err == nil {
@@ -114,9 +149,17 @@ NodeSet_Cast(func(__xgo_yield func(NodeType) bool) {
 ```
 
 **Requirements**:
-- Must construct a valid NodeSet from the iterator function
+- Must construct a valid NodeSet from the sequence function
 - Should preserve lazy evaluation if possible
+- Must handle early termination correctly (when yield returns false)
 - `NodeType` is domain-specific
+- Must be exported (public) so users can leverage the type conversion syntax
+
+**When Users Might Use This**:
+- Integrating external iterators or generators with DQL
+- Building custom NodeSet sources from application logic
+- Converting between different sequence representations
+- Implementing adapters for third-party tree structures
 
 ---
 
@@ -247,19 +290,19 @@ NodeSet_Cast(func(__xgo_yield func(NodeType) bool) {
 
 ---
 
-### Conditional Select (Compiler-Provided)
+### Conditional Select (Compiler-Generated)
 
 **DQL Syntax**: `ns@(condExpr)` or `ns@fn(args)`
 
 **Semantics**:
 - Filters nodes based on arbitrary boolean condition
-- The compiler transforms this into a call to `NodeSet_Cast` with generated filter logic
+- The compiler transforms this into NodeSet type conversion with generated filter logic
 
 **Compiler Transformation**:
 ```go
 // DQL: users@($age < 18)
 // Compiles to:
-NodeSet_Cast(func(__xgo_yield func(NodeType) bool) {
+NodeSet(func(__xgo_yield func(NodeType) bool) {
     users.XGo_Enum()(func(self NodeSet) bool {
         // Condition evaluation depends on available version
         if self.XGo_Attr__0("age") < 18 {  // Single-value version
@@ -275,7 +318,7 @@ NodeSet_Cast(func(__xgo_yield func(NodeType) bool) {
 ```
 
 **Requirements**:
-- `NodeSet_Cast` must construct a valid NodeSet from the iterator function
+- `NodeSet_Cast` must be implemented to enable the `NodeSet(seq)` conversion syntax
 - `XGo_first()` must extract the first node from a NodeSet
 - The pattern ensures each node in the iteration is still a NodeSet (single-element), preserving DQL syntax capabilities
 
@@ -786,7 +829,7 @@ Implement caching efficiently:
 | `ns.**.name` | `XGo_Any("name") NodeSet` | Deep query |
 | `ns.**.*` | `XGo_Any("") NodeSet` | All descendants |
 | `ns@name` | `XGo_Select(name string) NodeSet` | Filter by name |
-| `ns@(cond)` | Compiler-generated + `NodeSet_Cast` | Conditional filter |
+| `ns@(cond)` | Compiler-generated + `NodeSet(seq)` | Conditional filter via type conversion |
 | `ns.$name` | `XGo_Attr__0(name string) ValueType` | Attribute (single-value) |
 | `val, err := ns.$name` | `XGo_Attr__1(name string) (ValueType, error)` | Attribute (dual-value) |
 | `ns.method(args)` | `Method(args)` or `XGo_method(args)` | Regular method call |
@@ -801,7 +844,7 @@ Implement caching efficiently:
 | `ns.single` | `Single() NodeSet` | Unique match (if provided) |
 | `ns._single` | `XGo_single() NodeSet` | Unique match (general form) |
 | `for x in ns` | `XGo_Enum() iter.Seq[NodeSet]` | Iteration support |
-| Internal | `NodeSet_Cast(func(func(NodeType) bool)) NodeSet` | Construct from sequence |
+| `NodeSet(seq)` | `NodeSet_Cast(func(func(NodeType) bool)) NodeSet` | Type conversion from sequence |
 
 ---
 
@@ -809,9 +852,9 @@ Implement caching efficiently:
 
 This specification defines the contract for NodeSet implementations in DQL:
 
-1. **Core Infrastructure**: `XGo_Enum()`, `XGo_first()`, `NodeSet_Cast()`
+1. **Core Infrastructure**: `XGo_Enum()`, `XGo_first()`, `NodeSet_Cast()` (for type conversion)
 2. **Child Access**: `XGo_Elem()`, `XGo_Child()`, `XGo_Index()`, `XGo_Any()`
-3. **Filtering**: `XGo_Select()` and compiler-generated conditional filters
+3. **Filtering**: `XGo_Select()` and compiler-generated conditional filters using `NodeSet(seq)` conversion
 4. **Attributes**: Two-version design with `XGo_Attr__0()` and `XGo_Attr__1()`
 5. **Methods**: Regular methods and `XGo_method()` prefixed form (including `XGo_first()` which is user-accessible via `_first` syntax)
 6. **Cache Control**: Implementation chooses between general form (`XGo_all/one/single`) or domain-specific form (`All/One/Single`)
