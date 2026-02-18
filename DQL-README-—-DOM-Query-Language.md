@@ -368,7 +368,7 @@ func NodeSet_Cast(seq func(func(NodeType) bool)) NodeSet
 ### Child Navigation
 
 ```go
-func (ns NodeSet) XGo_Elem(name string) NodeSet   // ns.name
+func (ns NodeSet) XGo_Elem(name string) NodeSet    // ns.name
 func (ns NodeSet) XGo_Child() NodeSet              // ns.*
 func (ns NodeSet) XGo_Index(index int) NodeSet     // ns[n]
 func (ns NodeSet) XGo_Any(name string) NodeSet     // ns.**.name  ("" = all)
