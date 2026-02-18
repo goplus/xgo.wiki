@@ -173,14 +173,14 @@ node._first   // → node.XGo_first()
 ```go
 doc := json`{
     "animals": [
-        {"class": "gopher",    "at": "Line 1"},
+        {"class": "gopher", "at": "Line 1"},
         {"class": "armadillo", "at": "Line 2"},
-        {"class": "zebra",     "at": "Line 3"},
-        {"class": "unknown",   "at": "Line 4"},
-        {"class": "gopher",    "at": "Line 5"},
-        {"class": "bee",       "at": "Line 6"},
-        {"class": "gopher",    "at": "Line 7"},
-        {"class": "zebra",     "at": "Line 8"}
+        {"class": "zebra", "at": "Line 3"},
+        {"class": "unknown", "at": "Line 4"},
+        {"class": "gopher", "at": "Line 5"},
+        {"class": "bee", "at": "Line 6"},
+        {"class": "gopher", "at": "Line 7"},
+        {"class": "zebra", "at": "Line 8"}
     ]
 }`!
 
@@ -219,7 +219,7 @@ for a in doc.**.a {
 texts := [p.text for p in doc.**.p]
 
 // Find the first element with a specific class (early termination)
-widget := doc.**.*@hasClass("widget")._one
+widget := doc.**.*@($class == "widget").one
 id := widget.$id
 ```
 
