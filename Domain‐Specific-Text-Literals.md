@@ -74,8 +74,8 @@ Parse YAML documents inline. The result is a DOM with the same navigation model 
 ```go
 cfg := yaml`
 server:
-  host: localhost
-  port: 8080
+	host: localhost
+	port: 8080
 `!
 
 echo cfg.server.$host
@@ -134,8 +134,11 @@ page := html`
 
 	
 		Welcome
+	
+	
 		Domain-specific literals in action
 		XGo
+		Hello, XGo!
 	
 
 `!
@@ -179,10 +182,17 @@ Parse Go source code into an AST DOM. Go AST node types are a well-known fixed s
 src := golang`
 package main
 
-import "fmt"
+import (
+	"fmt"
+	"os"
+)
+
+func greet(name string) string {
+	return fmt.Sprintf("Hello, %s!", name)
+}
 
 func main() {
-	fmt.Println("Hello, World!")
+	fmt.Println(greet(os.Args[1]))
 }
 `!
 ```
@@ -262,10 +272,10 @@ YAML works identically:
 ```go
 cfg := yaml`
 services:
-  - name: auth
-    port: 8081
-  - name: api
-    port: 8080
+	- name: auth
+	  port: 8081
+	- name: api
+	  port: 8080
 `!
 
 for svc in cfg.services.* {
