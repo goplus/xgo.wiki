@@ -20,22 +20,6 @@ content
 
 The `!` suffix forces error handling, causing a panic if parsing fails—useful for literals you expect to always be valid.
 
-**Loading from a URI:**
-
-All DTLs support loading content from an external source using `.source(uri)` instead of an inline literal:
-
-```go
-doc  := json.source("https://example.com/data.json")
-cfg  := yaml.source("/etc/myapp/config.yaml")
-doc  := xml.source("https://example.com/feed.xml")
-page := html.source("https://example.com/index.html")
-src  := golang.source("main.go")
-src  := xgo.source("main.xgo")
-root := fs.source("/path/to/project")
-```
-
-This is useful when the content lives on disk or on the network rather than being written inline.
-
 ## Design Inspiration
 
 This syntax is inspired by **Markdown's code blocks**. Just as Markdown uses triple backticks with a language identifier (` ```json`) to denote code blocks in a specific language, XGo's domain-specific literals use a similar pattern—a tag followed by backticks—to embed domain-specific content directly in your code. This familiar syntax makes the feature intuitive for developers already comfortable with Markdown while bringing the same clarity and language-specific semantics to your programming workflow.
