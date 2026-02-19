@@ -25,9 +25,11 @@ The `!` suffix forces error handling, causing a panic if parsing fails—useful 
 All DTLs support loading content from an external source using `.source(uri)` instead of an inline literal:
 
 ```go
-doc := json.source("https://example.com/data.json")
-cfg := yaml.source("/etc/myapp/config.yaml")
+doc  := json.source("https://example.com/data.json")
+cfg  := yaml.source("/etc/myapp/config.yaml")
+doc  := xml.source("https://example.com/feed.xml")
 page := html.source("https://example.com/index.html")
+src  := golang.source("main.go")
 src  := xgo.source("main.xgo")
 root := fs.source("/path/to/project")
 ```
@@ -68,7 +70,7 @@ Learn more in the [TPL documentation](../tpl/README.md).
 
 ### JSON (`encoding/json`)
 
-Parse and validate JSON structures inline. The result is a DOM that supports DQL query operations. Because JSON node names are free-form (any string key is a valid child name), methods are accessed with the `_` prefix to distinguish them from child navigation:
+Parse and validate JSON structures inline. The result is a DOM; accessing a known field by name is direct child navigation, not a method call:
 
 ```go
 config := json`{
@@ -77,59 +79,28 @@ config := json`{
 	"features": ["auth", "logging"]
 }`!
 
+echo config.$server
 echo config.$port
-
-// Iterate array elements
-for feature in config.features.* {
-	echo feature._text
-}
-
-// Deep search for a key anywhere in the structure
-for item in config.**.server {
-	echo item._text
-}
-
-// Filter array elements by value
-for f in config.features.*@(self._text == "auth") {
-	echo f._text
-}
-
-// Materialize results for multiple accesses
-features := config.features.*._all
-names := [f._text for f in features]
 ```
 
 ### YAML (`encoding/yaml`)
 
-Parse YAML documents inline. Like JSON, node names are free-form, so methods use the `_` prefix:
+Parse YAML documents inline. The result is a DOM with the same navigation model as JSON:
 
 ```go
 cfg := yaml`
 server:
   host: localhost
   port: 8080
-features:
-  - auth
-  - logging
 `!
 
-echo cfg.server.$port
 echo cfg.server.$host
-
-// Iterate sequence elements
-for f in cfg.features.* {
-	echo f._text
-}
-
-// Deep search
-for item in cfg.**.port {
-	echo item._text
-}
+echo cfg.server.$port
 ```
 
 ### XML (`encoding/xml`)
 
-Work with XML documents directly. XML element names are also free-form, so methods use the `_` prefix. XML attributes are accessed with `$`:
+Parse XML documents inline. The result is a DOM. Element names are navigated as direct children; text content is read via `._text` and attributes via `.$name`:
 
 ```go
 doc := xml`
@@ -143,24 +114,15 @@ doc := xml`
 
 `!
 
-// Navigate and read text content with _text
+// Navigate a known path and read text content
 host := doc.configuration.database.host._text
 port := doc.configuration.database.port._text
 echo host, port
 
-// Read XML attributes with $
-for item in doc.configuration.item {
-	echo item.$id, item.$active
-}
-
-// Deep search for all  elements
-for p in doc.**.port {
-	echo p._text
-}
-
-// Filter by attribute value
-active := doc.configuration.item@($active == "true")._one
-echo active.$id
+// Read attributes of a known element (first match)
+id    := doc.configuration.item.$id
+label := doc.configuration.item.$label
+echo id, label
 ```
 
 ### CSV (`encoding/csv`)
@@ -181,7 +143,7 @@ for row in data.rows {
 
 ### HTML (`encoding/html`)
 
-Embed and parse HTML documents. No external import is required. HTML element names are a fixed, well-known set of tags, so methods are accessed **without** the `_` prefix:
+Parse HTML documents inline. No external import is required. The result is a DOM. HTML element names form a fixed, well-known set, so methods are called **without** the `_` prefix. Attributes are still accessed with `$`:
 
 ```go
 page := html`
@@ -189,42 +151,19 @@ page := html`
 	
 		Welcome
 		Domain-specific literals in action
-		
-			XGo
-			GitHub
-		
+		XGo
 	
 
 `!
 
-// Print all hyperlink URLs (href is an HTML attribute, accessed with $)
-for a in page.**.a {
-	if url := a.$href; url != "" {
-		echo url
-	}
-}
+// Navigate a known path and read text content
+title := page.html.body.h1.text
+echo title
 
-// Collect text content from all paragraphs (text is a method, no _ needed for HTML)
-texts := [p.text for p in page.**.p]
-
-// Find a specific element by attribute value
-intro := page.**.*@($class == "intro").one
-echo intro.text
-
-// Collect all list item texts
-items := [li.text for li in page.**.li]
-```
-
-You can also load HTML from a URI:
-
-```go
-doc := html.source("https://example.com")
-
-for a in doc.**.a {
-	if url := a.$href; url != "" {
-		echo url
-	}
-}
+// Read an attribute of a known element
+href  := page.html.body.a.$href
+klass := page.html.body.p.$class
+echo href, klass
 ```
 
 ### Regular Expressions (`encoding/regexp` and `encoding/regexposix`)
@@ -250,7 +189,7 @@ echo words
 
 ### Go AST (`encoding/golang`)
 
-Parse Go source code into an AST DOM. Go AST node types are a well-known fixed set, so methods are accessed **without** the `_` prefix:
+Parse Go source code into an AST DOM. Go AST node types are a well-known fixed set, so methods are called **without** the `_` prefix:
 
 ```go
 src := golang`
@@ -262,18 +201,197 @@ func main() {
 	fmt.Println("Hello, World!")
 }
 `!
+```
 
-// Find all import path strings
+### XGo AST (`encoding/xgo`)
+
+Parse XGo source code into an AST DOM. Like the Go AST, XGo AST node types are a fixed set, so methods are called **without** the `_` prefix:
+
+```go
+src := xgo`
+x, y := "Hi", 123
+echo x
+print y
+`!
+```
+
+### File System (`encoding/fs`)
+
+Represent a directory as a queryable NodeSet. Unlike other DTLs, `fs` produces a **NodeSet directly** rather than a single-root DOM — `fs\`.`` is already a NodeSet containing the specified path. File system node types are a well-known fixed set, so methods are called **without** the `_` prefix.
+
+---
+
+## DQL Integration
+
+Several DTLs produce a **DOM** that supports DQL (DOM Query Language) operations: `json`, `yaml`, `xml`, `html`, `golang`, and `xgo`. Although these DOMs are not DQL `NodeSet` types per se, they behave as single-root NodeSets, so DQL traversal can be applied directly without any explicit conversion.
+
+The special case is `fs`, whose literal result is already a NodeSet.
+
+For full DQL documentation, see [DQL - DOM Query Language](./dql/README.md).
+
+### The `_method` vs `method` Distinction
+
+Whether a method is called with or without the `_` prefix depends on whether the DOM's node names are free-form or fixed:
+
+**Free-form node names** (json, yaml, xml): use `_method`. Because any string can be a valid child name in these formats, a bare `node.text` would be interpreted as "navigate to a child named `text`". The `_` prefix (which maps to `XGo_` internally) unambiguously signals a method call.
+
+**Fixed node names** (html, golang, xgo, fs): use `method` directly. Because the set of valid element or node names is well-known and finite, there is no ambiguity between child navigation and a method call.
+
+| Format | Node names | Method syntax | Example |
+|---|---|---|---|
+| json, yaml, xml | Free-form | `node._text`, `node._all` | `item._text` |
+| html | Fixed HTML tags | `node.text`, `node.all` | `p.text` |
+| golang, xgo | Fixed AST types | `node.text`, `node.all` | `fn.text` |
+| fs | Fixed (file, dir) | `node.path`, `node.size` | `f.path` |
+
+### JSON and YAML
+
+```go
+doc := json`{
+	"animals": [
+		{"class": "zebra",  "at": "Line 3"},
+		{"class": "gopher", "at": "Line 5"},
+		{"class": "zebra",  "at": "Line 8"}
+	]
+}`!
+
+// Iterate all array elements
+for animal in doc.animals.* {
+	echo animal.$class, animal.$at
+}
+
+// Filter by field value
+for z in doc.animals.*@($class == "zebra") {
+	echo z.$at
+}
+
+// Collect field values into a list
+classes := [a.$class for a in doc.animals.*]
+
+// Materialize for multiple passes
+animals := doc.animals.*._all
+echo animals._count
+```
+
+YAML works identically:
+
+```go
+cfg := yaml`
+services:
+  - name: auth
+    port: 8081
+  - name: api
+    port: 8080
+`!
+
+for svc in cfg.services.* {
+	echo svc.$name, svc.$port
+}
+
+api := cfg.services.*@($name == "api")._one
+echo api.$port
+```
+
+### XML
+
+XML element names are free-form, so methods use the `_` prefix. Attributes are accessed with `$`:
+
+```go
+doc := xml`
+
+	
+		Dune
+		Frank Herbert
+	
+	
+		A Brief History of Time
+		Stephen Hawking
+	
+
+`!
+
+// Iterate all  children
+for book in doc.library.book {
+	echo book.$genre, book.title._text
+}
+
+// Filter by attribute
+fiction := doc.library.book@($genre == "fiction")._one
+echo fiction.title._text, fiction.author._text
+
+// Deep search for all  elements
+for t in doc.**.title {
+	echo t._text
+}
+
+// Collect all authors
+authors := [b.author._text for b in doc.library.book]
+```
+
+### HTML
+
+HTML element names are fixed, so methods are called **without** the `_` prefix:
+
+```go
+page := html.source("https://example.com")
+
+// Print all hyperlink URLs
+for a in page.**.a {
+	if url := a.$href; url != "" {
+		echo url
+	}
+}
+
+// Collect text content from all paragraphs
+texts := [p.text for p in page.**.p]
+
+// Find element by attribute value
+intro := page.**.*@($class == "intro").one
+echo intro.text
+
+// Count headings
+headings := page.**.h1._all
+echo headings.count
+
+// Extract table cell values
+for td in page.**.table.**.td {
+	echo td.text
+}
+```
+
+### Go AST (`golang`)
+
+Go AST node types are fixed, so methods are called **without** the `_` prefix:
+
+```go
+src := golang`
+package main
+
+import (
+	"fmt"
+	"os"
+)
+
+func greet(name string) string {
+	return fmt.Sprintf("Hello, %s!", name)
+}
+
+func main() {
+	fmt.Println(greet(os.Args[1]))
+}
+`!
+
+// Find all import paths
 for spec in src.**.importSpec {
 	echo spec.path.basicLit.text
 }
 
-// Find all function declarations
+// Find all function declarations and their names
 for fn in src.**.funcDecl {
 	echo fn.name.text
 }
 
-// Find all call expressions and their function names
+// Find all call expressions
 for call in src.**.callExpr {
 	echo call.fun.text
 }
@@ -284,18 +402,9 @@ for lit in src.**.*@(self.class == "BasicLit" && self.$kind == "STRING") {
 }
 ```
 
-You can also load Go source from a file:
+### XGo AST (`xgo`)
 
-```go
-src := golang.source("main.go")
-for fn in src.**.funcDecl {
-	echo fn.name.text
-}
-```
-
-### XGo AST (`encoding/xgo`)
-
-Parse XGo source code into an AST DOM. Like Go AST, XGo AST node types are a fixed set, so methods are accessed **without** the `_` prefix:
+XGo AST node types are also fixed, so methods are called **without** the `_` prefix:
 
 ```go
 src := xgo`
@@ -323,18 +432,9 @@ for lit in src.**.*@(self.class == "BasicLit" && self.$kind == "STRING") {
 }
 ```
 
-You can also load XGo source from a file:
+### File System (`fs`)
 
-```go
-src := xgo.source("main.xgo")
-for id in src.**.ident {
-	echo id.text
-}
-```
-
-### File System (`encoding/fs`)
-
-Walk and query the file system using DQL. Unlike other DTLs, `fs` produces a **NodeSet directly** rather than a single-root DOM — `fs\`.`` is already a NodeSet containing the specified path, so DQL operations like `.**`, `.file`, `.dir`, and `.match()` can be chained immediately. File system node types are a well-known fixed set, so methods are accessed **without** the `_` prefix:
+`fs` produces a NodeSet directly; file/dir node types are fixed, so methods are called **without** the `_` prefix:
 
 ```go
 // Walk current directory and print all .xgo files
@@ -361,50 +461,9 @@ for f in fs`.`.**.file {
 		echo f.path, "is larger than 1KB"
 	}
 }
-
-// Load from a path variable using .source()
-root := fs.source("/var/log")
-for f in root.**.file.match("*.log") {
-	echo f.path, f.size
-}
 ```
 
-## DOM and DQL Integration
-
-Many DTLs produce a **DOM** when parsed: `json`, `yaml`, `xml`, `golang`, `xgo`, and `html` all fall into this category. While these DOMs are not DQL `NodeSet` types per se, they behave as single-root NodeSets, meaning DQL traversal operations can be used directly on any DTL result without explicit conversion.
-
-The special case is `fs`, whose literal result is already a NodeSet (not a single-root DOM).
-
-### The `_method` vs `method` Distinction
-
-A key rule governs how methods are called on a DQL node, determined by whether the DOM's node names are free-form or fixed:
-
-- **Free-form node names** (json, yaml, xml): use `_method`. Because any string can be a child name in these formats, a bare `node.text` would be interpreted as "navigate to a child named `text`". The `_` prefix (which maps to `XGo_` internally) unambiguously signals a method call rather than child navigation.
-- **Fixed node names** (html, golang, xgo, fs): use `method` directly. Because the set of valid element or node names is well-known and finite, there is no ambiguity between child navigation and a method call.
-
-| Format | Node names | Method syntax | Example |
-|---|---|---|---|
-| json, yaml, xml | Free-form | `node._text`, `node._count` | `item._text` |
-| html | Fixed HTML tags | `node.text`, `node.count` | `p.text` |
-| golang, xgo | Fixed AST types | `node.text`, `node.count` | `fn.text` |
-| fs | Fixed (file, dir) | `node.path`, `node.size` | `f.path` |
-
-Supported DQL operations on DTL DOMs include:
-
-| Operation | Syntax |
-|---|---|
-| Direct child | `dom.name` |
-| All direct children | `dom.*` |
-| Child at index | `dom[n]` |
-| All descendants named `x` | `dom.**.x` |
-| All descendants | `dom.**.*` |
-| Filter by name | `dom@name` |
-| Filter by expression | `dom@(expr)` |
-| Attribute access | `dom.$attr` |
-| Method call (free-form DOM) | `dom._method` |
-| Method call (fixed-name DOM) | `dom.method` |
-
-For full DQL documentation, see [DQL - DOM Query Language](./dql/README.md).
+---
 
 ## Implementation Details
 
