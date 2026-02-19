@@ -36,7 +36,7 @@ This syntax is inspired by **Markdown's code blocks**. Just as Markdown uses tri
 
 XGo natively supports the following domain text literals. Except for `tpl`, all built-in DTLs are located under the `encoding` directory, with the directory name matching the DTL name.
 
-### Text Processing Language (tpl)
+### Text Processing Language (`xgo/tpl`)
 
 A grammar-based alternative to regular expressions that emphasizes clarity and composability. Ideal for defining parsers and text processors.
 
@@ -52,9 +52,9 @@ echo result
 
 Learn more in the [TPL documentation](../tpl/README.md).
 
-### JSON (`encoding/json`)
+### JSON (`xgo/encoding/json`)
 
-Parse and validate JSON structures inline. The result is a DOM; accessing a known field by name is direct child navigation, not a method call:
+Parse and validate JSON structures inline. The result is a DOM; accessing a known field by name is direct child navigation:
 
 ```go
 config := json`{
@@ -63,8 +63,8 @@ config := json`{
 	"features": ["auth", "logging"]
 }`!
 
-echo config.$server
-echo config.$port
+echo config.server
+echo config.port
 ```
 
 ### YAML (`encoding/yaml`)
@@ -78,8 +78,8 @@ server:
 	port: 8080
 `!
 
-echo cfg.server.$host
-echo cfg.server.$port
+echo cfg.server.host
+echo cfg.server.port
 ```
 
 ### XML (`encoding/xml`)
@@ -88,25 +88,18 @@ Parse XML documents inline. The result is a DOM. Element names are navigated as 
 
 ```go
 doc := xml`
-
-	
-		localhost
-		5432
-	
-	
-	
-
+<configuration>
+	<database>
+		<host>localhost</host>
+		<port>5432</port>
+	</database>
+</configuration>
 `!
 
 // Navigate a known path and read text content
 host := doc.configuration.database.host._text
 port := doc.configuration.database.port._text
 echo host, port
-
-// Read attributes of a known element (first match)
-id    := doc.configuration.item.$id
-label := doc.configuration.item.$label
-echo id, label
 ```
 
 ### CSV (`encoding/csv`)
