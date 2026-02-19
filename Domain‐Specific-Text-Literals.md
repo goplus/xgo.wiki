@@ -20,6 +20,20 @@ content
 
 The `!` suffix forces error handling, causing a panic if parsing fails—useful for literals you expect to always be valid.
 
+**Loading from a URI:**
+
+All DTLs support loading content from an external source using `.source(uri)` instead of an inline literal:
+
+```go
+doc := json.source("https://example.com/data.json")
+cfg := yaml.source("/etc/myapp/config.yaml")
+page := html.source("https://example.com/index.html")
+src  := xgo.source("main.xgo")
+root := fs.source("/path/to/project")
+```
+
+This is useful when the content lives on disk or on the network rather than being written inline.
+
 ## Design Inspiration
 
 This syntax is inspired by **Markdown's code blocks**. Just as Markdown uses triple backticks with a language identifier (` ```json`) to denote code blocks in a specific language, XGo's domain-specific literals use a similar pattern—a tag followed by backticks—to embed domain-specific content directly in your code. This familiar syntax makes the feature intuitive for developers already comfortable with Markdown while bringing the same clarity and language-specific semantics to your programming workflow.
@@ -54,7 +68,7 @@ Learn more in the [TPL documentation](../tpl/README.md).
 
 ### JSON (`encoding/json`)
 
-Parse and validate JSON structures inline. The result is a DOM that supports DQL query operations:
+Parse and validate JSON structures inline. The result is a DOM that supports DQL query operations. Because JSON node names are free-form (any string key is a valid child name), methods are accessed with the `_` prefix to distinguish them from child navigation:
 
 ```go
 config := json`{
@@ -63,20 +77,31 @@ config := json`{
 	"features": ["auth", "logging"]
 }`!
 
-echo config.port
+echo config.$port
 
-// DQL queries work directly on the DOM
+// Iterate array elements
 for feature in config.features.* {
-	echo feature.$value
+	echo feature._text
 }
 
-// Deep search for any "host" key anywhere in the structure
-host := config.**.$host
+// Deep search for a key anywhere in the structure
+for item in config.**.server {
+	echo item._text
+}
+
+// Filter array elements by value
+for f in config.features.*@(self._text == "auth") {
+	echo f._text
+}
+
+// Materialize results for multiple accesses
+features := config.features.*._all
+names := [f._text for f in features]
 ```
 
 ### YAML (`encoding/yaml`)
 
-Parse YAML documents inline. Like JSON, the result is a DOM that supports DQL queries:
+Parse YAML documents inline. Like JSON, node names are free-form, so methods use the `_` prefix:
 
 ```go
 cfg := yaml`
@@ -89,15 +114,22 @@ features:
 `!
 
 echo cfg.server.$port
+echo cfg.server.$host
 
+// Iterate sequence elements
 for f in cfg.features.* {
-	echo f.$value
+	echo f._text
+}
+
+// Deep search
+for item in cfg.**.port {
+	echo item._text
 }
 ```
 
 ### XML (`encoding/xml`)
 
-Work with XML documents directly. The result is a DOM supporting DQL queries:
+Work with XML documents directly. XML element names are also free-form, so methods use the `_` prefix. XML attributes are accessed with `$`:
 
 ```go
 doc := xml`
@@ -106,23 +138,34 @@ doc := xml`
 		localhost
 		5432
 	
+	
+	
 
 `!
 
-// Navigate with DQL
-host := doc.configuration.database.host.$text
-port := doc.configuration.database.port.$text
+// Navigate and read text content with _text
+host := doc.configuration.database.host._text
+port := doc.configuration.database.port._text
 echo host, port
 
-// Deep search
-for node in doc.**.$port {
-	echo node
+// Read XML attributes with $
+for item in doc.configuration.item {
+	echo item.$id, item.$active
 }
+
+// Deep search for all  elements
+for p in doc.**.port {
+	echo p._text
+}
+
+// Filter by attribute value
+active := doc.configuration.item@($active == "true")._one
+echo active.$id
 ```
 
 ### CSV (`encoding/csv`)
 
-Define tabular data inline:
+Define tabular data inline. CSV has a simple, flat structure and does not support DQL queries:
 
 ```go
 data := csv`
@@ -131,14 +174,14 @@ Alice,30,NYC
 Bob,25,SF
 `!
 
-for row in data.* {
-	echo row.$name, row.$age, row.$city
+for row in data.rows {
+	echo row.name, row.age, row.city
 }
 ```
 
 ### HTML (`encoding/html`)
 
-Embed and parse HTML documents. No external import is required. The result is a DOM that supports full DQL traversal:
+Embed and parse HTML documents. No external import is required. HTML element names are a fixed, well-known set of tags, so methods are accessed **without** the `_` prefix:
 
 ```go
 page := html`
@@ -154,28 +197,28 @@ page := html`
 
 `!
 
-// Print all hyperlink URLs
+// Print all hyperlink URLs (href is an HTML attribute, accessed with $)
 for a in page.**.a {
 	if url := a.$href; url != "" {
 		echo url
 	}
 }
 
-// Collect text from all paragraphs
+// Collect text content from all paragraphs (text is a method, no _ needed for HTML)
 texts := [p.text for p in page.**.p]
 
-// Find a specific element by class
-intro := page.**.*@($class == "intro")._one
+// Find a specific element by attribute value
+intro := page.**.*@($class == "intro").one
 echo intro.text
+
+// Collect all list item texts
+items := [li.text for li in page.**.li]
 ```
 
-You can also parse an HTML file from disk:
+You can also load HTML from a URI:
 
 ```go
-import "os"
-import "github.com/goplus/xgo/dql/html"
-
-doc := html.source(os.Args[1])
+doc := html.source("https://example.com")
 
 for a in doc.**.a {
 	if url := a.$href; url != "" {
@@ -195,16 +238,19 @@ if pattern.matchString("item[42]") {
 	echo "Match found"
 }
 
+// Extract submatches
+matches := regexp`(\w+)@(\w+)\.(\w+)`!.findStringSubmatch("user@example.com")
+echo matches
+
 // POSIX variant
 posixPattern := regexposix`[[:alpha:]]+`!
-
-matches := posixPattern.findAllString("hello world 123", -1)
-echo matches
+words := posixPattern.findAllString("hello world 123", -1)
+echo words
 ```
 
 ### Go AST (`encoding/golang`)
 
-Parse Go source code inline into an AST DOM. This allows you to inspect and query the syntax tree using DQL:
+Parse Go source code into an AST DOM. Go AST node types are a well-known fixed set, so methods are accessed **without** the `_` prefix:
 
 ```go
 src := golang`
@@ -217,25 +263,39 @@ func main() {
 }
 `!
 
-// Find all import paths
+// Find all import path strings
 for spec in src.**.importSpec {
-	echo spec.$path
+	echo spec.path.basicLit.text
 }
 
 // Find all function declarations
 for fn in src.**.funcDecl {
-	echo fn.$name
+	echo fn.name.text
 }
 
-// Find all call expressions
+// Find all call expressions and their function names
 for call in src.**.callExpr {
-	echo call.fun.$name
+	echo call.fun.text
+}
+
+// Find all string literals
+for lit in src.**.*@(self.class == "BasicLit" && self.$kind == "STRING") {
+	echo lit.text
+}
+```
+
+You can also load Go source from a file:
+
+```go
+src := golang.source("main.go")
+for fn in src.**.funcDecl {
+	echo fn.name.text
 }
 ```
 
 ### XGo AST (`encoding/xgo`)
 
-Parse XGo source code inline into an AST DOM. Useful for tools that inspect or transform XGo code:
+Parse XGo source code into an AST DOM. Like Go AST, XGo AST node types are a fixed set, so methods are accessed **without** the `_` prefix:
 
 ```go
 src := xgo`
@@ -249,28 +309,42 @@ stmts := src.shadowEntry.body.list.*@(self.class == "ExprStmt")
 
 // Extract function names from call expressions
 for fn in stmts.x@(self.class == "CallExpr").fun@(self.class == "Ident") {
-	echo fn.$name
+	echo fn.text
 }
 
-// Deep search for all string literals
-for lit in src.**.*@(self.class == "BasicLit" && $kind == "STRING") {
-	echo lit.$value
+// Deep search for all identifiers
+for id in src.**.ident {
+	echo id.text
+}
+
+// Find all string literal values
+for lit in src.**.*@(self.class == "BasicLit" && self.$kind == "STRING") {
+	echo lit.text
+}
+```
+
+You can also load XGo source from a file:
+
+```go
+src := xgo.source("main.xgo")
+for id in src.**.ident {
+	echo id.text
 }
 ```
 
 ### File System (`encoding/fs`)
 
-Walk and query the file system using DQL. Unlike other DTLs, `fs` produces a **NodeSet directly** rather than a single-root DOM, making it immediately iterable:
+Walk and query the file system using DQL. Unlike other DTLs, `fs` produces a **NodeSet directly** rather than a single-root DOM — `fs\`.`` is already a NodeSet containing the specified path, so DQL operations like `.**`, `.file`, `.dir`, and `.match()` can be chained immediately. File system node types are a well-known fixed set, so methods are accessed **without** the `_` prefix:
 
 ```go
-// fs`.` is a NodeSet containing the current directory
+// Walk current directory and print all .xgo files
 for e in fs`.`.**.file.match("*.xgo") {
 	echo e.path
 }
 
 // Walk a specific directory
 for e in fs`/path/to/project`.**.file.match("*.go") {
-	echo e.path, e.size
+	echo e.path
 }
 
 // Find all subdirectories
@@ -279,43 +353,41 @@ for d in fs`.`.**.dir {
 }
 
 // Collect all XGo source file names
-names := [f.$name for f in fs`.`.**.file@match("*.xgo", $name)]
+names := [f.name for f in fs`.`.**.file.match("*.xgo")]
 
-// Filter by multiple criteria
+// Filter by file size
 for f in fs`.`.**.file {
-	if f.$size.int?:0 > 1024 {
+	if f.size > 1024 {
 		echo f.path, "is larger than 1KB"
 	}
 }
-```
 
-Note that `fs\`.`` is the entry point and represents a NodeSet containing the specified path, so you can immediately chain DQL operations like `.**`, `.file`, `.dir`, and `.match(...)` on it without any conversion.
+// Load from a path variable using .source()
+root := fs.source("/var/log")
+for f in root.**.file.match("*.log") {
+	echo f.path, f.size
+}
+```
 
 ## DOM and DQL Integration
 
-Many DTLs produce a **DOM** (Document Object Model) when parsed: `json`, `yaml`, `xml`, `golang`, `xgo`, and `html` all fall into this category. While these DOMs are not DQL `NodeSet` types per se, they behave as single-root NodeSets for the purposes of DQL queries. This means you can use DQL traversal operations directly on any DTL result without explicit conversion:
+Many DTLs produce a **DOM** when parsed: `json`, `yaml`, `xml`, `golang`, `xgo`, and `html` all fall into this category. While these DOMs are not DQL `NodeSet` types per se, they behave as single-root NodeSets, meaning DQL traversal operations can be used directly on any DTL result without explicit conversion.
 
-```go
-// Works on JSON DOM
-doc := json`{"users": [{"name": "Alice"}, {"name": "Bob"}]}`!
-for user in doc.users.* {
-	echo user.$name
-}
+The special case is `fs`, whose literal result is already a NodeSet (not a single-root DOM).
 
-// Works on XML DOM
-cfg := xml``!
-for item in cfg.root.* {
-	echo item.$id
-}
+### The `_method` vs `method` Distinction
 
-// Works on XGo AST DOM
-src := xgo`x := 42; echo x`!
-for node in src.** {
-	echo node.class
-}
-```
+A key rule governs how methods are called on a DQL node, determined by whether the DOM's node names are free-form or fixed:
 
-The special case is `fs`, whose literal result is already a NodeSet (not a single-root DOM), so it supports the full DQL interface including enumeration without any wrapping.
+- **Free-form node names** (json, yaml, xml): use `_method`. Because any string can be a child name in these formats, a bare `node.text` would be interpreted as "navigate to a child named `text`". The `_` prefix (which maps to `XGo_` internally) unambiguously signals a method call rather than child navigation.
+- **Fixed node names** (html, golang, xgo, fs): use `method` directly. Because the set of valid element or node names is well-known and finite, there is no ambiguity between child navigation and a method call.
+
+| Format | Node names | Method syntax | Example |
+|---|---|---|---|
+| json, yaml, xml | Free-form | `node._text`, `node._count` | `item._text` |
+| html | Fixed HTML tags | `node.text`, `node.count` | `p.text` |
+| golang, xgo | Fixed AST types | `node.text`, `node.count` | `fn.text` |
+| fs | Fixed (file, dir) | `node.path`, `node.size` | `f.path` |
 
 Supported DQL operations on DTL DOMs include:
 
@@ -323,13 +395,14 @@ Supported DQL operations on DTL DOMs include:
 |---|---|
 | Direct child | `dom.name` |
 | All direct children | `dom.*` |
+| Child at index | `dom[n]` |
 | All descendants named `x` | `dom.**.x` |
 | All descendants | `dom.**.*` |
-| Index access | `dom[n]` |
 | Filter by name | `dom@name` |
 | Filter by expression | `dom@(expr)` |
 | Attribute access | `dom.$attr` |
-| Method call | `dom.method()` |
+| Method call (free-form DOM) | `dom._method` |
+| Method call (fixed-name DOM) | `dom.method` |
 
 For full DQL documentation, see [DQL - DOM Query Language](./dql/README.md).
 
@@ -372,8 +445,8 @@ func New(query string) (*Query, error) {
 import "myproject/sql"
 
 query := sql`
-SELECT id, name, email 
-FROM users 
+SELECT id, name, email
+FROM users
 WHERE active = true
 `!
 ```
@@ -394,7 +467,7 @@ Domain text literals offer more than just convenient syntax. They enable XGo too
 3. **Keep literals focused** on their domain—avoid mixing concerns
 4. **Leverage syntax highlighting** by configuring your editor for the embedded languages
 5. **Document custom formats** clearly to help other developers understand their usage
-6. **Use `_all` for repeated DQL queries** over the same DOM to avoid redundant parsing
+6. **Use `_all` / `all` for repeated DQL queries** over the same NodeSet to avoid re-execution
 
 ## Error Handling
 
