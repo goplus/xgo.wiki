@@ -1,5 +1,7 @@
+## Summary
+
 Extend `defer` in xgo to accept a *command-style* invocation — arguments separated by spaces without enclosing parentheses — in addition to the existing function-call syntax.
- 
+
 ```go
 // existing (still valid)
 defer fn(arg1, arg2)
@@ -7,7 +9,7 @@ defer fn(arg1, arg2)
 // proposed
 defer fn arg1, arg2
 ```
- 
+
 ---
  
 ## Motivation
