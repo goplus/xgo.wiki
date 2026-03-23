@@ -72,13 +72,17 @@ The compiler uses this factory to construct the initial (zero) params object bef
  
 #### 1.3 The Target Function
  
-A function or method whose **last non-variadic parameter** (or the only optional parameter) is of the interface type:
+A function or method whose **last non-variadic parameter** is of the interface type. The parameter may be declared as either required or optional (`?`):
  
 ```go
+// Required — callers must always supply keyword arguments or an explicit params value
 func (c *Client) Complete(ctx context.Context, params CompletionParams) Response
+ 
+// Optional — callers may omit all keyword arguments entirely
+func (c *Client) Complete(ctx context.Context, params CompletionParams?) Response
 ```
  
-When the compiler detects a keyword-argument call to such a function, it synthesizes the params object automatically.
+When the compiler detects a keyword-argument call to such a function, it synthesizes the params object automatically. When the parameter is optional and **no** keyword arguments are supplied, see §5 for the special `nil` passthrough rule.
  
 ---
  
@@ -143,7 +147,7 @@ type CompletionParams interface {
 type Client struct{}
  
 func (c *Client) CompletionParams() CompletionParams
-func (c *Client) Complete(ctx context.Context, params CompletionParams) Response
+func (c *Client) Complete(ctx context.Context, params CompletionParams?) Response
 ```
  
 #### XGo source
@@ -151,6 +155,7 @@ func (c *Client) Complete(ctx context.Context, params CompletionParams) Response
 ```go
 var c Client
  
+// Keyword arguments present — factory is called and chain is built
 c.Complete ctx,
     maxOutputTokens = 1024,
     system = "You are helpful.",
@@ -160,6 +165,9 @@ c.Complete ctx,
     maxOutputTokens = 512,
     system = ["Be concise.", "Use bullet points."],
     topK = 40
+ 
+// No keyword arguments — params is optional, so nil is passed directly
+c.Complete ctx
 ```
  
 #### Desugared equivalent
@@ -180,11 +188,68 @@ c.Complete(ctx,
         System("Be concise.", "Use bullet points.").
         Set("topK", 40),
 )
+ 
+// nil — factory is NOT called
+c.Complete(ctx, nil)
 ```
  
 ---
  
-### 5. Mixing with Positional Arguments
+### 5. Optional Interface Parameters and `nil` Passthrough
+ 
+When the interface parameter is declared with `?`, it is optional. The compiler's behavior then depends on whether the caller supplies any keyword arguments:
+ 
+#### 5.1 No keyword arguments supplied → pass `nil`
+ 
+If the call site provides **zero** keyword arguments for the optional interface parameter, the compiler passes `nil` directly. The factory method is **not** called.
+ 
+```go
+// Declaration
+func (c *Client) Complete(ctx context.Context, params CompletionParams?) Response
+ 
+// Call with no keyword arguments
+c.Complete ctx
+// Desugars to:
+c.Complete(ctx, nil)
+```
+ 
+This is consistent with XGo's general optional-parameter rule: omitted optional parameters default to their type's zero value, and the zero value of an interface type is `nil`. Calling the factory to produce an empty params object would be semantically wrong (it may allocate, carry hidden state, or trigger side effects), so `nil` is the correct passthrough.
+ 
+#### 5.2 One or more keyword arguments supplied → call factory and chain
+ 
+As soon as at least one keyword argument is present, the compiler calls the factory and builds the chain normally:
+ 
+```go
+c.Complete ctx, maxOutputTokens = 512
+// Desugars to:
+c.Complete(ctx, c.CompletionParams().MaxOutputTokens(512))
+```
+ 
+#### 5.3 Summary of optional-parameter dispatch
+ 
+| Declared as | Keyword args at call site | Compiler emits |
+|---|---|---|
+| `CompletionParams` (required) | one or more | `c.CompletionParams().Method(...)...` |
+| `CompletionParams` (required) | none | compile-time error (missing argument) |
+| `CompletionParams?` (optional) | one or more | `c.CompletionParams().Method(...)...` |
+| `CompletionParams?` (optional) | none | `nil` |
+ 
+#### 5.4 Callee-side handling of `nil`
+ 
+Library authors should document the meaning of a `nil` params value. The idiomatic pattern is to treat `nil` as "use all defaults":
+ 
+```go
+func (c *Client) Complete(ctx context.Context, params CompletionParams?) Response {
+    if params == nil {
+        // All defaults apply — no params object needed
+    }
+    // ...
+}
+```
+ 
+---
+ 
+### 6. Mixing with Positional Arguments
  
 Keyword arguments for an interface parameter must appear **after** all positional arguments, consistent with XGo's existing keyword argument convention:
  
@@ -200,7 +265,7 @@ Keyword arguments and an explicit positional value for the same interface parame
  
 ---
  
-### 6. Factory Method Lookup Rules
+### 7. Factory Method Lookup Rules
  
 The factory method is resolved by the following algorithm:
  
@@ -213,7 +278,7 @@ The factory method is resolved by the following algorithm:
  
 ---
  
-### 7. Error Cases
+### 8. Error Cases
  
 | Situation | Error |
 |---|---|
@@ -225,7 +290,7 @@ The factory method is resolved by the following algorithm:
  
 ---
  
-### 8. Comparison with Existing Strategies
+### 9. Comparison with Existing Strategies
  
 | Feature | Map | Tuple | Struct | **Interface** |
 |---|---|---|---|---|
@@ -234,12 +299,13 @@ The factory method is resolved by the following algorithm:
 | Variadic value per key | ✗ | ✗ | ✗ | ✓ |
 | Builder/SDK compatibility | ✗ | ✗ | ✗ | ✓ |
 | Compile-time validation | ✗ | ✓ | ✓ | ✓ (known keys) |
+| Optional with `nil` passthrough | ✓ | ✓ | ✓ | ✓ |
 | Runtime reflection needed | ✗ | ✗ | ✓ | ✗ |
 | Go codebase interoperability | Limited | Limited | ✓ | ✓ |
  
 ---
  
-### 9. Recommended Usage Guidelines
+### 10. Recommended Usage Guidelines
  
 - **Use interface keyword arguments** when integrating with SDK-style builder interfaces (AI clients, HTTP clients, RPC frameworks).
 - **Name the factory method** after the interface type to make the convention explicit and tooling-friendly.
@@ -249,7 +315,7 @@ The factory method is resolved by the following algorithm:
  
 ---
  
-### 10. Summary
+### 11. Summary
  
 Interface-based keyword arguments bring XGo's expressive call-site syntax to the builder-pattern interfaces that are ubiquitous in modern Go libraries. The design follows three principles:
  
