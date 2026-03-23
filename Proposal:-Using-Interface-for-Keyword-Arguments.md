@@ -15,8 +15,9 @@ XGo already supports three keyword argument strategies:
 However, none of these naturally fits a common pattern in Go ecosystems: **builder-style interfaces** used by SDK and library authors (e.g., AI clients, HTTP clients, RPC frameworks). These interfaces look like:
  
 ```go
+// With optional Set escape hatch
 type CompletionParams interface {
-    Set(name string, val any) CompletionParams
+    Set(name string, val any) CompletionParams  // optional
     MaxOutputTokens(n int64) CompletionParams
     System(prompt ...string) CompletionParams
     // ...
@@ -45,11 +46,17 @@ Three elements must be present for the compiler to recognize interface-based key
  
 #### 1.1 The Params Interface
  
-A named interface that:
-- Has a `Set(name string, val any) Self` method (the fallback setter), where `Self` is the same interface type.
-- Has one or more typed setter methods returning `Self`.
+A named interface that has one or more typed setter methods, each returning the same interface type (`Self`). Optionally, it may also include a `Set(name string, val any) Self` fallback method to handle unrecognized keyword names at runtime.
  
 ```go
+// Without Set — only typed keywords are accepted; unknown keywords are a compile-time error
+type CompletionParams interface {
+    MaxOutputTokens(int64) CompletionParams
+    System(prompt ...string) CompletionParams
+    Temperature(float64) CompletionParams
+}
+ 
+// With Set — typed keywords plus an escape hatch for arbitrary keys
 type CompletionParams interface {
     Set(name string, val any) CompletionParams
     MaxOutputTokens(int64) CompletionParams
@@ -102,15 +109,17 @@ Search the interface for a method whose name, compared **case-insensitively**, m
  
 The compiler verifies that the value type is assignable to the method's parameter type. A type mismatch is a **compile-time error**.
  
-#### Step 2 — Fallback via `Set`
+#### Step 2 — Fallback via `Set` (if present)
  
-If no method matches the keyword name, the compiler emits a call to `Set(name, value)`:
+If no method matches the keyword name, the compiler checks whether the interface declares a `Set(name string, val any) Self` method:
  
-```
-topP = 0.9   →   .Set("topP", 0.9)
-```
+- **`Set` is present** — the compiler emits `.Set("key", value)`, preserving the exact casing of the key written at the call site:
  
-The `name` string preserves the exact casing written at the call site.
+  ```
+  topP = 0.9   →   .Set("topP", 0.9)
+  ```
+ 
+- **`Set` is absent** — the unrecognized keyword is a **compile-time error**: the interface does not support unknown keyword `<key>`.
  
 ---
  
@@ -138,16 +147,25 @@ complete system = ["You are helpful.", "Answer concisely."]
 #### Declaration
  
 ```go
+// Interface with Set — accepts both typed and arbitrary keyword arguments
 type CompletionParams interface {
     Set(name string, val any) CompletionParams
     MaxOutputTokens(int64) CompletionParams
     System(prompt ...string) CompletionParams
 }
  
+// Interface without Set — only typed keyword arguments are accepted
+type GenerationParams interface {
+    MaxOutputTokens(int64) GenerationParams
+    Temperature(float64) GenerationParams
+}
+ 
 type Client struct{}
  
 func (c *Client) CompletionParams() CompletionParams
+func (c *Client) GenerationParams() GenerationParams
 func (c *Client) Complete(ctx context.Context, params CompletionParams?) Response
+func (c *Client) Generate(ctx context.Context, params GenerationParams?) Response
 ```
  
 #### XGo source
@@ -155,19 +173,25 @@ func (c *Client) Complete(ctx context.Context, params CompletionParams?) Respons
 ```go
 var c Client
  
-// Keyword arguments present — factory is called and chain is built
+// CompletionParams has Set — typed keys and unknown keys both work
 c.Complete ctx,
     maxOutputTokens = 1024,
     system = "You are helpful.",
-    topP = 0.9
+    topP = 0.9              // unknown key, routed to Set
  
 c.Complete ctx,
     maxOutputTokens = 512,
     system = ["Be concise.", "Use bullet points."],
-    topK = 40
+    topK = 40               // unknown key, routed to Set
+ 
+// GenerationParams has no Set — only typed keys are allowed
+c.Generate ctx,
+    maxOutputTokens = 2048,
+    temperature = 0.7
  
 // No keyword arguments — params is optional, so nil is passed directly
 c.Complete ctx
+c.Generate ctx
 ```
  
 #### Desugared equivalent
@@ -189,8 +213,15 @@ c.Complete(ctx,
         Set("topK", 40),
 )
  
+c.Generate(ctx,
+    c.GenerationParams().
+        MaxOutputTokens(2048).
+        Temperature(0.7),
+)
+ 
 // nil — factory is NOT called
 c.Complete(ctx, nil)
+c.Generate(ctx, nil)
 ```
  
 ---
@@ -286,6 +317,8 @@ The factory method is resolved by the following algorithm:
 | No factory method found on receiver | Compile-time error: `no factory method <InterfaceName>() found on receiver <Type>` |
 | Interface has no `Set` method and keyword has no matching method | Compile-time error: interface does not support unknown keyword `<key>` |
 | Keyword arguments mixed with explicit interface positional argument | Compile-time error: cannot mix keyword and positional arguments for the same parameter |
+| Matched method has multiple non-variadic parameters | Compile-time error: method `<n>` requires exactly one argument |
+| Required interface parameter with no keyword arguments and no positional value | Compile-time error: missing argument for required parameter `<n>` |
 | Matched method has multiple non-variadic parameters | Compile-time error: method `<Name>` requires exactly one argument |
  
 ---
@@ -295,7 +328,7 @@ The factory method is resolved by the following algorithm:
 | Feature | Map | Tuple | Struct | **Interface** |
 |---|---|---|---|---|
 | Type-safe known keys | ✗ | ✓ | ✓ | ✓ |
-| Unknown keys supported | ✓ | ✗ | ✗ | ✓ (via `Set`) |
+| Unknown keys supported | ✓ | ✗ | ✗ | ✓ (opt-in via `Set`) |
 | Variadic value per key | ✗ | ✗ | ✗ | ✓ |
 | Builder/SDK compatibility | ✗ | ✗ | ✗ | ✓ |
 | Compile-time validation | ✗ | ✓ | ✓ | ✓ (known keys) |
@@ -309,9 +342,10 @@ The factory method is resolved by the following algorithm:
  
 - **Use interface keyword arguments** when integrating with SDK-style builder interfaces (AI clients, HTTP clients, RPC frameworks).
 - **Name the factory method** after the interface type to make the convention explicit and tooling-friendly.
-- **Use `Set` as the escape hatch** for experimental, deprecated, or rarely used parameters that don't warrant a dedicated typed method.
+- **Omit `Set` for strict interfaces** where only the declared typed parameters should be accepted; unrecognized keywords will be caught at compile time.
+- **Add `Set` as an opt-in escape hatch** when the interface needs to support experimental, deprecated, or rarely used parameters that don't warrant a dedicated typed method.
 - **Prefer typed methods** over `Set` for all performance-critical or frequently used parameters, as they provide compile-time checking.
-- **Document the interface's `Set` key namespace** in your library's documentation, as those keys are invisible to the compiler.
+- **Document the `Set` key namespace** in your library's documentation when `Set` is present, as those keys are invisible to the compiler.
  
 ---
  
@@ -320,5 +354,5 @@ The factory method is resolved by the following algorithm:
 Interface-based keyword arguments bring XGo's expressive call-site syntax to the builder-pattern interfaces that are ubiquitous in modern Go libraries. The design follows three principles:
  
 1. **Zero new runtime cost** — all synthesis happens at compile time; the emitted code is idiomatic Go method chaining.
-2. **Progressive disclosure** — known keys are type-checked; unknown keys fall back gracefully to `Set`.
+2. **Progressive disclosure** — known keys are always type-checked; unknown keys fall back to `Set` when the interface opts in, or are rejected at compile time when it does not.
 3. **Convention over configuration** — the factory method naming rule makes the feature self-documenting and easy to discover.
