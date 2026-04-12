@@ -305,7 +305,7 @@ The `pack` directive is purely additive. Existing `gox.mod` files without the di
 | Area | Change |
 |------|--------|
 | `gox.mod` grammar | New project-scoped `pack <directory> <indexfile>` directive; at most one per `project` block |
-| `xgo/gox.mod` parser | Parse and validate `pack` directives; error on duplicate within same project; reject `..` in directory and path separators in indexfile |
+| `gox.mod` parser | Parse and validate `pack` directives; error on duplicate within same project; reject `..` in directory and path separators in indexfile |
 | `xgo run` / `xgo build` / `xgo install` / `xgo test` | Invoke `xgo pack` when `index_pack.*` is absent; skip when it already exists |
 | `--pack` flag | New flag for `xgo run`, `xgo build`, `xgo install`, `xgo test`; forces `xgo pack` regardless of whether `index_pack.*` exists |
 | Error handling | Fatal error on pack failure; warning on missing directory |
