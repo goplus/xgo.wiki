@@ -42,7 +42,7 @@ pack <directory> <indexfile>
  
 | Argument | Required | Description |
 |----------|----------|-------------|
-| `directory` | Required | A path **relative to the user project's `go.mod`** that `xgo pack` should be invoked on. |
+| `directory` | Required | A path **relative to the project root** (the directory passed to `xgo run`/`xgo build`) that `xgo pack` should be invoked on. |
 | `indexfile` | Required | The exact file name of the index files in the tree (e.g. `index.json`, `index.yaml`). This name is used uniformly at every level of the directory tree. |
  
 ### 3.2 Updated Directive Table
@@ -113,7 +113,7 @@ For any invocation that triggers packing, the toolchain follows this order:
 2. For each such dependency, locate and parse its `gox.mod`.
 3. Identify which `project` block applies to the current project's source files (based on file extension matching).
 4. If that `project` block contains a `pack` directive, apply the skip logic (§4.3).
-5. If packing proceeds, resolve the target directory relative to the project's `go.mod` location and invoke `xgo pack <directory>`, passing `<indexfile>` as the index file name.
+5. If packing proceeds, resolve the target directory relative to the project root and invoke `xgo pack <directory>`, passing `<indexfile>` as the index file name.
 6. Proceed with compilation.
  
 ### 4.3 Skip Logic and `--pack` Flag
@@ -144,17 +144,33 @@ The `--pack` flag bypasses the existence check and always invokes `xgo pack`, ev
  
 ### 4.4 Path Resolution
  
-The `directory` argument is always resolved **relative to the directory containing the user project's `go.mod`**.
+The `directory` argument is always resolved **relative to the project root** — that is, the directory explicitly passed to (or inferred by) `xgo run`/`xgo build`/etc. as the project to compile. This is the directory that contains the project's source files (e.g. `main.spx`), which may or may not be the same directory as `go.mod`.
  
 **Example:**
  
-Given a project at `/home/user/mygame/go.mod` and the directive `pack assets index.json`, the toolchain invokes:
+```sh
+xgo run /home/user/mygame
+```
+ 
+With the directive `pack assets index.json`, the toolchain resolves the pack target as:
  
 ```sh
 xgo pack /home/user/mygame/assets
 ```
  
-with `index.json` as the designated index file name at every level of the tree.
+If the user runs from a subdirectory:
+ 
+```sh
+xgo run /home/user/mygame/levels/world1
+```
+ 
+Then the pack target becomes:
+ 
+```sh
+xgo pack /home/user/mygame/levels/world1/assets
+```
+ 
+This design ensures that each project instance packs its own co-located assets, independent of where `go.mod` lives in the module hierarchy.
  
 ### 4.5 Error Handling
  
@@ -227,7 +243,7 @@ mygame/
  
 1. Reads `go.mod`, finds `spx/v2` annotated `//xgo:class`.
 2. Loads `spx/v2`'s `gox.mod`, matches the project block for `*.spx` files, finds `pack assets index.json`.
-3. Resolves `assets` relative to `mygame/`; `index_pack.json` is absent → proceeds.
+3. Resolves `assets` relative to the project root (`mygame/`); `index_pack.json` is absent → proceeds.
 4. Runs `xgo pack mygame/assets` with index file `index.json`, producing `assets/index_pack.json`.
 5. Compiles and runs the project.
  
@@ -289,7 +305,7 @@ The `pack` directive is purely additive. Existing `gox.mod` files without the di
 | Area | Change |
 |------|--------|
 | `gox.mod` grammar | New project-scoped `pack <directory> <indexfile>` directive; at most one per `project` block |
-| `gox.mod` parser | Parse and validate `pack` directives; error on duplicate within same project; reject `..` in directory and path separators in indexfile |
+| `xgo/gox.mod` parser | Parse and validate `pack` directives; error on duplicate within same project; reject `..` in directory and path separators in indexfile |
 | `xgo run` / `xgo build` / `xgo install` / `xgo test` | Invoke `xgo pack` when `index_pack.*` is absent; skip when it already exists |
 | `--pack` flag | New flag for `xgo run`, `xgo build`, `xgo install`, `xgo test`; forces `xgo pack` regardless of whether `index_pack.*` exists |
 | Error handling | Fatal error on pack failure; warning on missing directory |
