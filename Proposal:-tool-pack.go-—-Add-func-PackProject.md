@@ -86,13 +86,13 @@ A directory containing no `index.*` files beneath the root is silently skipped (
  
 ### 5.1 Relationship to Existing Code
  
-`PackProject` is an **extracted, parameterised version** of the internal merge logic already implemented for `xgo pack`. The implementation should:
+`PackProject` becomes the **single implementation** of the merge logic. The existing `xgo pack` CLI code in `tool/pack.go` is refactored to call `PackProject` rather than owning the merge logic itself:
  
-1. Factor the current discovery + merge core out of the CLI handler into an unexported helper (e.g., `packRoot`).
-2. Implement `PackProject` as a thin, exported wrapper that calls `packRoot` with the caller-supplied `fs.ReadDirFS` and root parameters.
-3. Keep the CLI `xgo pack` command unchanged; it constructs an `os.DirFS`-backed `fs.ReadDirFS`, auto-discovers the root, and calls `PackProject` (or `packRoot`) as it does today.
+1. Extract the current discovery + merge core into `PackProject` (exported, `fs.ReadDirFS`-based).
+2. Refactor the CLI handler to construct an `os.DirFS`-backed `fs.ReadDirFS`, auto-discover the pack root(s), and delegate each root to `PackProject`.
+3. The CLI handler remains responsible for writing the returned `[]byte` to `index_pack.*` on disk and for the `-t` test-mode comparison — concerns that belong at the CLI layer, not in the library function.
  
-This avoids duplication and ensures that any future fix or format addition is reflected in both the CLI and the library function automatically.
+This makes `PackProject` the authoritative implementation; any future fix or format addition automatically benefits both the CLI and library callers.
  
 ### 5.2 Format Inference
  
@@ -145,11 +145,3 @@ The caller receives the merged JSON bytes and can write them to an `index_pack.j
 | Determinism | Call `PackProject` twice on the same `fstest.MapFS`; assert `bytes.Equal`. |
  
 All tests use `fstest.MapFS` or an in-memory ZIP — no real filesystem I/O required.
- 
----
- 
-## 8. Open Questions
- 
-1. **Error wrapping style** — should errors from child file parsing be wrapped with `fmt.Errorf("…: %w", err)` to preserve the underlying `*json.SyntaxError` / `*yaml.TypeError` for programmatic inspection, or is a formatted string sufficient for the initial implementation?
-2. **Output indentation for JSON** — the CLI currently produces two-space indented JSON. Should `PackProject` expose an option to control this (e.g., compact output for wire transfer), or is two-space indentation fixed?
-3. **Should `PackProject` also accept a variadic `...string` for multiple root directories**, returning one `[]byte` per root? The current design targets XBuilder's single-project-per-call pattern; batching can be added later if needed.
