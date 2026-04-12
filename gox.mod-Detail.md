@@ -166,31 +166,7 @@ mygame/
 ├── Cat.spx         # work file → compiled as SpriteImpl
 └── Dog.spx         # work file → compiled as SpriteImpl
 ```
- 
----
- 
-## `project` vs `class`: IsProj Logic
- 
-When the XGo toolchain encounters a `.spx` source file, it determines whether the file is a **project file** or a **work class file** using the following rule (see `IsProj` in the source):
- 
-- If the file's extension matches a declared **work class** extension (`*.spx`), it is a work file — **unless** it also matches the project extension and its filename is `main<ext>` (e.g. `main.spx`).
-- Otherwise it is treated as a project file.
- 
-In short: `main.spx` → `Game` (project); `Anything.spx` → `SpriteImpl` (work class).
- 
----
- 
-## Parsing Behaviour
- 
-`gox.mod` reuses the low-level syntax of `go.mod` (via `golang.org/x/mod/modfile`) but defines its own set of directives on top. Two parse modes are available:
- 
-| Function | Behaviour |
-|----------|-----------|
-| `Parse`  | Strict mode — unknown directives produce an error |
-| `ParseLax` | Lenient mode — unknown directives are silently ignored (used for dependency modules) |
- 
-This design mirrors the Go toolchain's own philosophy: strict parsing for the main module, lenient parsing for transitive dependencies, ensuring forward compatibility as new directives are introduced.
- 
+
 ---
  
 ## Summary
