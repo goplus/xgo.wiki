@@ -50,7 +50,7 @@ Declares a classfile project. A project defines the entry-point file extension, 
  
 | Argument | Required | Description |
 |----------|----------|-------------|
-| `*.projExt` | Optional | Glob pattern for the project file extension (e.g. `main.spx`, `*.gmx`) |
+| `*.projExt` | Optional | Glob pattern for the project file extension (e.g. `main.spx`, `*_app.gox`) |
 | `ProjectClass` | Required if ext given | The Go type name used as the project class (e.g. `Game`) |
 | `classFilePkgPath ...` | Required | One or more Go package import paths; the first is the primary classfile package |
  
