@@ -1,6 +1,6 @@
 ## 1. Summary
  
-This proposal introduces a new `pack` directive to `gox.mod`, enabling classfile framework packages to declare that one or more asset directories should be automatically packed (via `xgo pack`) before an XGo project is run, built, or tested. When the toolchain detects a `pack` directive in the resolved `gox.mod`, it invokes `xgo pack` on the specified directory prior to compilation, ensuring that `index_pack.*` configuration files are always present and up to date at runtime.
+This proposal introduces a new `pack` directive to `gox.mod`, enabling classfile framework packages to declare that an asset directory should be automatically packed (via `xgo pack`) before an XGo project is run, built, or tested. The `pack` directive is **project-scoped** — it follows a `project` declaration and applies exclusively to that project, just like `class` and `import`. At most one `pack` directive is permitted per `project` block. When the toolchain detects a `pack` directive in the resolved `gox.mod`, it invokes `xgo pack` on the specified directory prior to compilation, ensuring that `index_pack.*` configuration files are always present and up to date at runtime.
  
 ---
  
@@ -20,7 +20,7 @@ Currently, calling `xgo pack` is a **manual, out-of-band step**. There is no mec
  
 ### 2.3 Solution
  
-Because `gox.mod` already serves as the canonical metadata file for classfile framework configuration, it is the natural place to declare that a project using the framework requires asset packing. The `pack` directive expresses this intent once, in the framework package itself, so that the toolchain can enforce it automatically whenever the framework is in use.
+Because `gox.mod` already serves as the canonical metadata file for classfile framework configuration, it is the natural place to declare that a project using the framework requires asset packing. The `pack` directive is placed inside a `project` block — alongside `class` and `import` — because the asset directory to pack is a property of that specific classfile project type, not a global property of the framework module. This scoping also makes the directive's intent unambiguous in `gox.mod` files that declare multiple `project` entries.
  
 ---
  
@@ -32,7 +32,9 @@ Because `gox.mod` already serves as the canonical metadata file for classfile fr
 pack <directory>
 ```
  
-**Scope:** File-level (sibling to `project`, not nested beneath it).
+**Scope:** Project-scoped. Must appear after a `project` declaration and before the next `project` declaration (or end of file). It is a sibling of `class` and `import` within the same project block.
+ 
+**Constraint:** At most **one** `pack` directive is permitted per `project`. A second `pack` within the same project block is a parse error.
  
 **Argument:**
  
@@ -40,9 +42,19 @@ pack <directory>
 |----------|----------|-------------|
 | `directory` | Required | A path, **relative to the `go.mod` file of the user's project**, that `xgo pack` should be invoked on. |
  
-**Multiple `pack` directives** are allowed within a single `gox.mod`. Each specifies an independent directory to pack. They are processed in declaration order.
+### 3.2 Updated Directive Table
  
-### 3.2 Syntax Example
+The full set of directives recognized in `gox.mod`, including the new one:
+ 
+| Directive | Scope   | Purpose |
+|-----------|---------|---------|
+| `xgo`     | File    | Declares the required XGo version |
+| `project` | File    | Declares a classfile project entry point |
+| `class`   | Project | Declares a work class within the current project |
+| `import`  | Project | Declares auto-imported packages for the current project |
+| `pack`    | Project | Declares the asset directory to pack before running the project |
+ 
+### 3.3 Syntax Example
  
 ```
 xgo 1.6.0
@@ -50,22 +62,30 @@ xgo 1.6.0
 project main.spx Game github.com/goplus/spx/v2 math
  
 class -embed *.spx SpriteImpl
- 
 pack assets
 ```
  
-This tells the XGo toolchain: before running (or building) any project that depends on `spx`, invoke `xgo pack assets` relative to that project's root directory.
+This tells the XGo toolchain: when running (or building) any project that uses the `spx` classfile framework, invoke `xgo pack assets` relative to that project's root directory before compilation.
  
-### 3.3 Multiple Directories
+### 3.4 Multiple Projects in One `gox.mod`
  
-A framework may declare more than one directory to pack:
+When a `gox.mod` declares multiple `project` blocks, each may independently declare its own `pack` directory (or none at all):
  
 ```
+xgo 1.6.0
+ 
+project main.spx Game github.com/goplus/spx/v2 math
+ 
+class -embed *.spx SpriteImpl
 pack assets
-pack data/levels
+ 
+project .yap YapApp github.com/goplus/yap
+ 
+import "github.com/goplus/yap/test"
+# no pack directive — this project needs no asset packing
 ```
  
-Both directories will be packed in order before the project is compiled.
+The toolchain packs only the directory declared for the matched project's classfile type.
  
 ---
  
@@ -90,11 +110,11 @@ For any invocation that triggers packing, the toolchain follows this order:
  
 1. Resolve the project's `go.mod` and identify all `//xgo:class` dependencies.
 2. For each such dependency, locate and parse its `gox.mod`.
-3. Collect all `pack` directives from every resolved `gox.mod`.
-4. For each collected `pack` directive, resolve the target directory relative to the project's `go.mod` location and invoke `xgo pack <directory>`.
+3. Identify which `project` block applies to the current project's source files (based on file extension matching).
+4. If that `project` block contains a `pack` directive, resolve the target directory relative to the project's `go.mod` location and invoke `xgo pack <directory>`.
 5. Proceed with compilation.
  
-If multiple frameworks each declare `pack` directives, all packing steps complete before any compilation begins.
+Because `pack` is project-scoped, the toolchain invokes at most one `xgo pack` call per resolved `gox.mod` — the one associated with the matched project.
  
 ### 4.3 Staleness Check and Incremental Behavior
  
@@ -121,7 +141,7 @@ xgo pack /home/user/mygame/assets
  
 | Condition | Behavior |
 |-----------|----------|
-| Target directory does not exist | Non-fatal warning; packing for that directory is skipped. |
+| Target directory does not exist | Non-fatal warning; packing is skipped. |
 | Target directory contains no `index.*` files | Follows existing `xgo pack` behavior (warning; no output produced). |
 | `xgo pack` fails on the target directory | Fatal error; compilation does not proceed; error message includes the directory path and the underlying pack error. |
  
@@ -129,17 +149,22 @@ xgo pack /home/user/mygame/assets
  
 ## 5. `gox.mod` Grammar Changes
  
-The updated (simplified) grammar for `gox.mod` adds `pack` as a new top-level directive:
+The updated (simplified) grammar for `gox.mod`. `PackDir` is added as a project-level directive alongside `ClassDir` and `ImportDir`:
  
 ```
-GoxMod     = Directive*
-Directive  = XgoDir | ProjectDir | ClassDir | ImportDir | PackDir
+GoxMod       = XgoDir? ProjectBlock*
+ProjectBlock = ProjectDir ProjectItem*
+ProjectItem  = ClassDir | ImportDir | PackDir
  
-PackDir    = "pack" Directory
-Directory  = string   // relative path, forward-slash separated, no ".." components
+PackDir      = "pack" Directory
+Directory    = string   // relative path, forward-slash separated, no ".." components
 ```
  
-`..` path components in the `directory` argument are **not permitted** and constitute a parse error. This prevents a framework from accidentally or maliciously directing the toolchain to pack directories outside the project tree.
+**Constraints enforced at parse time:**
+ 
+- A `pack` directive appearing before any `project` declaration is a parse error.
+- A second `pack` directive within the same `project` block is a parse error, with a message identifying the duplicate and the line numbers of both occurrences.
+- `..` path components in the `directory` argument are not permitted and constitute a parse error. This prevents a framework from directing the toolchain to pack directories outside the project tree.
  
 ---
  
@@ -153,7 +178,6 @@ xgo 1.6.0
 project main.spx Game github.com/goplus/spx/v2 math
  
 class -embed *.spx SpriteImpl
- 
 pack assets
 ```
  
@@ -180,7 +204,7 @@ mygame/
 When the developer runs `xgo run`, the toolchain:
  
 1. Reads `go.mod`, finds `spx/v2` annotated `//xgo:class`.
-2. Loads `spx/v2`'s `gox.mod`, finds `pack assets`.
+2. Loads `spx/v2`'s `gox.mod`, matches the project block for `*.spx` files, finds `pack assets`.
 3. Resolves `assets` relative to `mygame/`.
 4. Runs `xgo pack mygame/assets`, producing `mygame/assets/index_pack.json`.
 5. Compiles and runs the project.
@@ -199,30 +223,34 @@ A future enhancement could add an `xgo run -verify-pack` flag that substitutes `
  
 ## 8. Alternatives Considered
  
-### 8.1 Convention-Based Auto-Detection
+### 8.1 File-Level `pack` Directive
  
-The toolchain could automatically scan for `assets/` (or any directory containing `index.*` files) and pack them without any explicit directive. This was rejected because:
+An earlier design treated `pack` as a file-level directive (a sibling of `project` rather than a child of it), allowing multiple independent `pack` declarations anywhere in the file. This was rejected because:
+ 
+- It detaches the packing requirement from the specific project type it belongs to. The asset directory is a property of a particular classfile project's runtime needs, not of the framework module as a whole.
+- In a `gox.mod` with multiple `project` declarations, a file-level `pack` would be ambiguous — it would be unclear which project the directive was associated with.
+- The project-scoped model is consistent with the existing design of `class` and `import`, keeping the mental model uniform.
+ 
+### 8.2 Convention-Based Auto-Detection
+ 
+The toolchain could automatically scan for directories containing `index.*` files and pack them without any explicit directive. This was rejected because:
  
 - It is non-deterministic: the toolchain would have no way to know which directories were *intended* to be packed.
 - It would impose an implicit performance cost on all projects, including those that do not use packed configs.
 - It couples the toolchain to naming conventions that frameworks should own.
  
-### 8.2 A Separate `xgo.toml` or Manifest File
+### 8.3 A Separate `xgo.toml` or Manifest File
  
 Rather than extending `gox.mod`, packing behavior could be declared in a new per-project configuration file. This was rejected because:
  
 - It requires users to maintain an additional file.
 - The knowledge of which directory to pack is inherently framework-specific, not project-specific; it belongs in the framework's `gox.mod`, not in the user project.
  
-### 8.3 `project`-Scoped `pack` Subdirective
- 
-The `pack` directive could be written nested under a `project` block rather than at the file level. This was rejected because packing is an I/O preparation step tied to the filesystem, not to a specific classfile project type. A single `gox.mod` with multiple `project` declarations would likely share the same asset directory, making file-level scope cleaner and less redundant.
- 
 ---
  
 ## 9. Backward Compatibility
  
-The `pack` directive is purely additive. Existing `gox.mod` files without the directive are unaffected. Older toolchain versions that do not recognize `pack` will either ignore the unknown directive (if lenient parsing is already implemented) or report a parse error — the latter is acceptable because old toolchain versions predate the frameworks that would ship this directive.
+The `pack` directive is purely additive. Existing `gox.mod` files without the directive are unaffected. Older toolchain versions that do not recognize `pack` will either ignore the unknown directive (if lenient parsing is implemented) or report a parse error — the latter is acceptable because old toolchain versions predate the frameworks that would ship this directive.
  
 ---
  
@@ -230,9 +258,9 @@ The `pack` directive is purely additive. Existing `gox.mod` files without the di
  
 | Area | Change |
 |------|--------|
-| `gox.mod` grammar | New `pack <directory>` file-level directive |
-| `xgo/gox.mod` parser | Parse and validate `pack` directives; reject `..` components |
-| `xgo run` / `xgo build` / `xgo install` / `xgo test` | Invoke `xgo pack` on declared directories before compilation |
+| `gox.mod` grammar | New project-scoped `pack <directory>` directive; at most one per `project` block |
+| `xgo/gox.mod` parser | Parse and validate `pack` directives; error on duplicate within same project; reject `..` path components |
+| `xgo run` / `xgo build` / `xgo install` / `xgo test` | Invoke `xgo pack` on the directory declared in the matched project block before compilation |
 | Staleness check | Skip packing if `index_pack.*` is newer than all `index.*` in the subtree |
 | Error handling | Fatal error on pack failure; warning on missing directory |
 | Documentation | Update `gox.mod` reference; update `xgo run` command reference |
