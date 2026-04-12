@@ -59,7 +59,7 @@ func PackProject(
 |-------------|----------------|-------------|
 | `fs`        | `fs.ReadDirFS` | The filesystem to read from. Any implementation is accepted, including `os.DirFS`, a ZIP-backed `fs`, or an in-memory `fs` for testing. |
 | `dir`       | `string`       | Path within `fs` to the root directory that contains `indexFile`. Use `"."` for the filesystem root. |
-| `indexFile` | `string`       | Filename of the root configuration file (`"index.json"`, `"index.yml"`, or `"index.yaml"`). The format (JSON or YAML) is inferred from this extension and applied consistently to all child files and the output. |
+| `indexFile` | `string`       | Filename of the root configuration file (`"index.json"`, `"index.yml"`, or `"index.yaml"`). The format (JSON or YAML) is inferred from this extension and applied consistently to all child files and the output. The caller is responsible for supplying the correct filename; `PackProject` reads it as given. |
  
 ### 4.3 Return Values
  
@@ -75,7 +75,6 @@ func PackProject(
 | Condition | Error behaviour |
 |-----------|-----------------|
 | `indexFile` not found under `dir` | Returns a descriptive `error`; no panic. |
-| `dir` contains more than one of `index.json`, `index.yml`, `index.yaml` | Fatal error naming the directory. |
 | Any configuration file is unparseable | Fatal error with file path and underlying parse error. |
 | A merge would overwrite an existing key | Fatal error with the colliding key and the source file path. |
  
@@ -141,7 +140,6 @@ The caller receives the merged JSON bytes and can write them to an `index_pack.j
 | YAML variant (`index.yaml`) | Same structure with YAML files; assert YAML output. |
 | Empty subtree (no children) | Only `dir/index.json` exists; output equals root object. |
 | Key collision | Child introduces key already present in root; assert error. |
-| Multiple `index.*` extensions in one directory | Assert fatal error. |
 | Unparseable child file | Assert error with correct file path. |
 | ZIP-backed `fs.ReadDirFS` | Use `archive/zip` in-memory writer; assert round-trip correctness. |
 | Determinism | Call `PackProject` twice on the same `fstest.MapFS`; assert `bytes.Equal`. |
