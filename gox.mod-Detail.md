@@ -1,8 +1,47 @@
 ## Overview
  
-`gox.mod` is the module configuration file for **XGo** (formerly known as Go+), analogous to `go.mod` in standard Go projects. It defines XGo language version requirements and — most importantly — declares **classfile frameworks**: the project structure, work classes, package dependencies, and auto-imports that power XGo's domain-specific programming model.
+`gox.mod` is the module configuration file for **XGo** (formerly known as Go+). It belongs to **class framework packages** — not to ordinary XGo application projects. Its role is analogous to a plugin manifest: it tells the XGo toolchain how a given framework's class system is structured, what file extensions map to which class types, and which packages should be auto-imported.
  
-> **Note:** In older versions of XGo, this file was named `gop.mod`. The `gop` directive is still accepted as an alias for backward compatibility.
+> **Note:** Ordinary XGo projects do **not** need a `gox.mod` file. They use a standard `go.mod` file, just like any Go project. `gox.mod` only lives inside class framework packages themselves.
+ 
+> **Legacy alias:** In older versions of XGo, this file was named `gop.mod`. The `gop` directive is still accepted for backward compatibility.
+ 
+---
+ 
+## How XGo Finds `gox.mod`
+ 
+When you run `xgo run` (or `xgo build`, `xgo install`, `xgo test`, etc.) on a project, XGo does **not** look for a `gox.mod` in your project directory. Instead, it follows this discovery process:
+ 
+### 1. Scan `go.mod` for class framework dependencies
+ 
+XGo reads your project's `go.mod` and inspects every `require` entry for an `//xgo:class` annotation:
+ 
+```
+require (
+    github.com/goplus/spx/v2 v2.0.0 //xgo:class
+    github.com/goplus/yap v0.8.0     //xgo:class
+)
+```
+ 
+Any dependency annotated with `//xgo:class` is recognized as a class framework.
+ 
+### 2. Locate the framework's `gox.mod`
+ 
+For each identified class framework, XGo locates the corresponding `gox.mod` file from the framework package — either from the local module cache or a local `replace` path.
+ 
+### 3. Parse `gox.mod` for class metadata
+ 
+XGo parses the `gox.mod` to learn:
+ 
+- Which file extension patterns map to which project class (e.g. `main.spx` → `Game`)
+- Which file extension patterns map to which work class (e.g. `*.spx` → `SpriteImpl`)
+- Which packages should be auto-imported into every source file
+ 
+### 4. Parse source files via `xgo/parser`
+ 
+Armed with the file glob patterns from `gox.mod`, the `xgo/parser` package knows exactly which files to treat as which class type and parses them accordingly.
+ 
+This design means your project stays clean — just a `go.mod` and your source files. All the class system configuration is owned and versioned by the framework package itself.
  
 ---
  
@@ -157,18 +196,34 @@ class -embed *.spx SpriteImpl
    - Every other `*.spx` file in the project (i.e., files that are *not* `main.spx`) is compiled as a `SpriteImpl` work class.
    - The `-embed` flag means each sprite instance is embedded directly into the `Game` project struct, enabling direct method calls between the game and its sprites.
  
+### How an application project uses this framework
+ 
+An application project built on `spx` does **not** have a `gox.mod`. It has a `go.mod` that references the framework with the `//xgo:class` annotation:
+ 
+```
+module mygame
+ 
+go 1.21
+ 
+require github.com/goplus/spx/v2 v2.0.0 //xgo:class
+```
+ 
+When `xgo run` is invoked, it reads this annotation, finds `spx/v2`'s `gox.mod`, and learns that `main.spx` files are `Game` instances and all other `*.spx` files are `SpriteImpl` instances.
+ 
 ### Typical project layout
  
 ```
 mygame/
-├── gox.mod         # classfile configuration
+├── go.mod          # standard Go module file (no gox.mod needed here)
 ├── main.spx        # project file → compiled as Game
 ├── Cat.spx         # work file → compiled as SpriteImpl
 └── Dog.spx         # work file → compiled as SpriteImpl
 ```
-
+ 
 ---
  
 ## Summary
  
-`gox.mod` is the heart of XGo's classfile system. By combining a handful of expressive directives — `project`, `class`, and `import` — framework authors can define rich, type-safe, domain-specific programming environments (games, web servers, data pipelines, etc.) that XGo source files compile into directly, without any boilerplate.
+`gox.mod` is the heart of XGo's classfile system, but it lives in **framework packages**, not in user projects. Ordinary XGo projects use a plain `go.mod` with `//xgo:class` annotations on their framework dependencies — that's the signal `xgo run` and other toolchain commands use to discover the relevant `gox.mod` files and learn the class structure (file patterns, class types, auto-imports) before parsing and compiling the project's source files.
+ 
+By combining a handful of expressive directives — `project`, `class`, and `import` — framework authors can define rich, type-safe, domain-specific programming environments (games, web servers, data pipelines, etc.) that XGo source files compile into directly, without any boilerplate.
