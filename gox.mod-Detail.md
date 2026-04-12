@@ -97,7 +97,7 @@ Declares a **work class** within the most recently declared `project`. A work cl
 |----------|----------|-------------|
 | `*.workExt` or `*_workTag.gox` | Required | Glob pattern for work class source files (e.g. `*.spx`, `*_cmd.gox`) |
 | `WorkClass` | Required | The Go type name of the work class (e.g. `SpriteImpl`) |
-| `WorkPrototype` | Optional | The prototype type when multiple work classes share the same extension |
+| `WorkPrototype` | Optional | The prototype type when there are multiple work classes |
  
 **Example:**
 ```
