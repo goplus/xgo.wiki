@@ -150,22 +150,3 @@ xgo pack -t
 | A subdirectory exists but contains no `index.*` file | Skip silently (the subdirectory may contain only assets). |
 | No `index.*` found anywhere in the tree | Warning; no output files produced. |
 | `-t` mode: `index_pack.*` is missing or content does not match | Non-zero exit; report each missing or stale file. |
- 
----
- 
-## 5. Implementation Notes
- 
-### Language & Location
-Implemented in Go, as part of the `xgo` CLI, under `cmd/xgo/pack.go`.
- 
-### Key Steps
-1. Use `fs.WalkDir` to traverse the directory tree and identify pack roots.
-2. Parse JSON with `encoding/json` and YAML with a standard Go YAML library (e.g. `gopkg.in/yaml.v3`), representing all objects as `map[string]any` to remain schema-agnostic.
-3. Build the merged object by walking relative path segments and nesting child objects.
-4. Detect key collisions before writing output.
-5. In `-t` mode, serialize the expected output and compare it byte-for-byte against the existing file on disk.
- 
-### Testing
-- Unit tests for the merge algorithm with synthetic fixture trees.
-- Integration tests using a minimal `spx` project fixture, covering JSON and YAML variants.
-- Edge cases: empty category directory, missing child config, colliding keys, multi-segment relative paths, and a directory containing multiple `index.*` formats.
