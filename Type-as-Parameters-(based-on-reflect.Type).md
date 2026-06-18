@@ -17,7 +17,6 @@ While this is more ergonomic than the older `reflect.TypeOf((*T)(nil)).Elem()` p
 // Go — verbose call sites
 foo(reflect.TypeFor[int]())
 accept(reflect.TypeFor[A](), reflect.TypeFor[B](), reflect.TypeFor[C]())
-register(reflect.TypeFor[Foo](), reflect.TypeFor[Bar](), reflect.TypeFor[Baz]())
 ```
 
 This verbosity:
@@ -44,7 +43,6 @@ foo *http.Request
 
 // Calling a variadic ...reflect.Type parameter
 accept A, B, C
-register Foo, Bar, Baz
 ```
 
 ### Target Function Signatures
@@ -59,7 +57,7 @@ func foo(t reflect.Type)
 func accept(typs ...reflect.Type)
 
 // Mixed parameters — type expressions apply only to reflect.Type positions
-func register(name string, t reflect.Type)
+func setHandler(name string, t reflect.Type)
 ```
 
 ---
@@ -93,7 +91,7 @@ The resulting Go code is standard and requires no runtime changes.
 | `foo int` | `foo(reflect.TypeFor[int]())` |
 | `foo *http.Request` | `foo(reflect.TypeFor[*http.Request]())` |
 | `accept A, B, C` | `accept(reflect.TypeFor[A](), reflect.TypeFor[B](), reflect.TypeFor[C]())` |
-| `register "events", MyEvent` | `register("events", reflect.TypeFor[MyEvent]())` |
+| `setHandler "events", MyEvent` | `setHandler("events", reflect.TypeFor[MyEvent]())` |
 | `schema.Add Table, Index, View` | `schema.Add(reflect.TypeFor[Table](), reflect.TypeFor[Index](), reflect.TypeFor[View]())` |
 
 ### Disambiguation
