@@ -24,7 +24,7 @@ Abstract architecture claims are best grounded in real code. XGo supports functi
 
 In XGo:
 
-```xgo
+```go
 func add = (
     func(a, b int) int {
         return a + b
@@ -53,7 +53,7 @@ Each variant is a perfectly ordinary Go function. `go vet`, `go test`, `gopls`, 
 
 In XGo:
 
-```xgo
+```go
 func mulInt(a, b int) int {
     return a * b
 }
