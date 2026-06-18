@@ -46,9 +46,6 @@ func foo(t reflect.Type)
 
 // Variadic
 func accept(typs ...reflect.Type)
-
-// Mixed — type expressions apply only to the reflect.Type position
-func setHandler(name string, t reflect.Type)
 ```
 
 ---
