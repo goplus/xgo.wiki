@@ -167,7 +167,7 @@ When variants are written as anonymous function literals inside the overload dec
 ```go
 // XGo source
 func add = (
-    func(a, b int) int    { return a + b }
+    func(a, b int) int       { return a + b }
     func(a, b string) string { return a + b }
 )
 ```
@@ -199,17 +199,17 @@ func mul = (
 
 ```go
 // Generated Go
-func mulInt(a, b int) int       { return a * b }
-func mulFloat(a, b float64) float64 { return a * b }
+func mulInt(a, b int) int            { return a * b }
+func mulFloat(a, b float64) float64  { return a * b }
 
 const XGoo_mul = "mulInt,mulFloat"
 ```
 
 The `XGoo_` prefix is a protocol: any XGo-aware tool reading this package knows that `mul` is an overloaded symbol and that its variants are `mulInt` and `mulFloat`. A plain Go tool ignores the constant without errors.
 
-### Overload methods: same two strategies, receiver-qualified names
+### Overload methods: `.`-prefixed references
 
-Method overloading follows the same two encoding strategies. The difference is that both the constant name and the variant list use a receiver-qualified notation to avoid collisions across types.
+Method overloading uses the same two encoding strategies as functions. The key difference is in the `XGoo_` constant: method references are written with a leading `.` to distinguish them from global functions. A name like `.mulInt` means `foo.mulInt` (a method on the receiver type), while a bare name like `intMulFoo` means a package-level function.
 
 ```go
 // XGo source
@@ -224,32 +224,52 @@ func (foo).mul = (
 func (a *foo) mulInt(b int) *foo  { ... }
 func (a *foo) mulFoo(b *foo) *foo { ... }
 
-const XGoo_foo_mul = "mulInt,mulFoo"
+const XGoo_foo_mul = ".mulInt,.mulFoo"
 ```
 
-The constant name becomes `XGoo_<TypeName>_<MethodName>`, scoping the overload declaration to its receiver type.
+The constant name is `XGoo_<TypeName>_<MethodName>`, scoping the overload declaration to its receiver type. The `.` prefix on each variant signals "this is a method on `foo`", not a global function.
 
-### Overload operators: operator names as method names
+### Overload operators: `XGo_` names and the full operator table
 
-Go does not have operator overloading, so XGo maps each operator to a canonical method name. Unary and binary operators become ordinary methods on the receiver type, with names derived from the operator symbol.
+Go does not have operator overloading, so XGo maps each operator symbol to a canonical `XGo_`-prefixed name. Because operator symbols are not legal Go identifiers, they cannot appear directly as function names; the `XGo_` name is the Go-legal stand-in.
 
-**Unary operators**
+**Binary operator name table**
 
-```go
-// XGo source
-func -(a foo) (ret foo) { ... }
-func ++(a foo)          { ... }
-```
+| Operator | `XGo_` name       | Operator | `XGo_` name          |
+|----------|-------------------|----------|----------------------|
+| `+`      | `XGo_Add`         | `+=`     | `XGo_AddAssign`      |
+| `-`      | `XGo_Sub`         | `-=`     | `XGo_SubAssign`      |
+| `*`      | `XGo_Mul`         | `*=`     | `XGo_MulAssign`      |
+| `/`      | `XGo_Quo`         | `/=`     | `XGo_QuoAssign`      |
+| `%`      | `XGo_Rem`         | `%=`     | `XGo_RemAssign`      |
+| `&`      | `XGo_And`         | `&=`     | `XGo_AndAssign`      |
+| `\|`     | `XGo_Or`          | `\|=`    | `XGo_OrAssign`       |
+| `^`      | `XGo_Xor`         | `^=`     | `XGo_XorAssign`      |
+| `<<`     | `XGo_Lsh`         | `<<=`    | `XGo_LshAssign`      |
+| `>>`     | `XGo_Rsh`         | `>>=`    | `XGo_RshAssign`      |
+| `&^`     | `XGo_AndNot`      | `&^=`    | `XGo_AndNotAssign`   |
+| `==`     | `XGo_EQ`          | `!=`     | `XGo_NE`             |
+| `<`      | `XGo_LT`          | `<=`     | `XGo_LE`             |
+| `>`      | `XGo_GT`          | `>=`     | `XGo_GE`             |
+| `&&`     | `XGo_LAnd`        | `\|\|`   | `XGo_LOr`            |
+| `<-`     | `XGo_Send`        | `->`     | `XGo_PointTo`        |
+| `<>`     | `XGo_PointBi`     |          |                      |
 
-```go
-// Generated Go
-func (a foo) Gop_Neg() (ret foo) { ... }
-func (a foo) Gop_Inc()           { ... }
-```
+**Unary operator name table**
 
-The `Gop_` prefix (Go+ convention) marks these as operator implementations. The XGo compiler rewrites every `-a` or `a++` expression into the appropriate method call.
+| Operator | `XGo_` name  |
+|----------|--------------|
+| `++`     | `XGo_Inc`    |
+| `--`     | `XGo_Dec`    |
+| `-`      | `XGo_Neg`    |
+| `+`      | `XGo_Dup`    |
+| `^`      | `XGo_Not`    |
+| `!`      | `XGo_LNot`   |
+| `<-`     | `XGo_Recv`   |
 
-**Binary operators**
+**Simple operator overloading**
+
+A single-type binary operator becomes a method named after the operator's `XGo_` name:
 
 ```go
 // XGo source
@@ -259,13 +279,27 @@ func (a foo) != (b foo) bool     { ... }
 
 ```go
 // Generated Go
-func (a foo) Gop_Mul(b foo) (ret foo) { ... }
-func (a foo) Gop_NE(b foo) bool       { ... }
+func (a foo) XGo_Mul(b foo) (ret foo) { ... }
+func (a foo) XGo_NE(b foo) bool       { ... }
+```
+
+A unary operator similarly becomes a no-argument method:
+
+```go
+// XGo source
+func -(a foo) (ret foo) { ... }
+func ++(a foo)          { ... }
+```
+
+```go
+// Generated Go
+func (a foo) XGo_Neg() (ret foo) { ... }
+func (a foo) XGo_Inc()           { ... }
 ```
 
 **Multi-type binary operators**
 
-When an operator must work across multiple type combinations (e.g. `foo * int`, `foo * foo`, `int * foo`), the ident-style overload encoding applies at the operator level:
+When an operator must work across multiple type combinations (e.g. `foo * int`, `foo * foo`, `int * foo`), the ident-style overload encoding applies. The `XGoo_` constant name uses the operator's `XGo_` name as the method component, and each variant follows the same `.method` vs bare-function convention:
 
 ```go
 // XGo source
@@ -278,14 +312,14 @@ func (foo).* = (
 
 ```go
 // Generated Go
-func (a foo) Gop_Mul(b foo) (ret foo)     { ... }  // foo * foo
-func (a foo) Gop_Mul__1(b int) (ret foo)  { ... }  // foo * int
-func intMulFoo(a int, b foo) (ret foo)    { ... }  // int * foo
+func (a foo) mulInt(b int) (ret foo)  { ... }  // foo * int
+func (a foo) mulFoo(b foo) (ret foo)  { ... }  // foo * foo
+func intMulFoo(a int, b foo) (ret foo){ ... }  // int * foo
 
-const XGoo_foo_Mul = "Gop_Mul,Gop_Mul__1,intMulFoo"
+const XGoo_foo_XGo_Mul = ".mulInt,.mulFoo,intMulFoo"
 ```
 
-Free functions handle commuted cases where the left operand is not of type `foo`. The XGo compiler selects the right variant at the call site based on the static types of both operands.
+Reading `XGoo_foo_XGo_Mul`: this declares the overloaded `*` operator (`XGo_Mul`) on type `foo`. The variants `.mulInt` and `.mulFoo` are methods on `foo`; `intMulFoo` is a package-level function handling the `int * foo` case.
 
 ### Summary: the two encoding primitives
 
@@ -293,7 +327,9 @@ All of XGo's overloading — functions, methods, and operators — is built from
 
 | Primitive | When used | Example |
 |---|---|---|
-| `__N` numeric suffix | Inline literal variants, or additional operator variants | `add__0`, `Gop_Mul__1` |
-| `XGoo_` string constant | Named-function or named-method variant groups | `XGoo_mul`, `XGoo_foo_Mul` |
+| `__N` numeric suffix | Inline literal variants | `add__0`, `add__1` |
+| `XGoo_` string constant | Named variant groups (funcs, methods, operators) | `XGoo_mul`, `XGoo_foo_mul`, `XGoo_foo_XGo_Mul` |
 
-Neither primitive requires changes to the Go compiler or runtime. XGo-aware tools (the compiler, `xgofmt`, language server) read the constants to reconstruct overload groups. Plain Go tools see ordinary functions and an ordinary constant, and work without modification.
+In `XGoo_` constant values, `.name` denotes a method on the receiver type; a bare `name` denotes a package-level function.
+
+Neither primitive requires changes to the Go compiler or runtime. XGo-aware tools (the compiler, `xgofmt`, language server) read the constants to reconstruct overload groups. Plain Go tools see ordinary functions and an ordinary string constant, and work without modification.
