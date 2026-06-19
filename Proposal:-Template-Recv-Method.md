@@ -1,6 +1,6 @@
 ## Abstract
 
-This proposal introduces **Template Recv Method** — a mechanism that gives Go-style embedded-struct polymorphism the ergonomics of C++ virtual dispatch, without adding virtual functions or vtables to XGo's type system. A Template Recv Method is a function whose *receiver type* is a type parameter constrained to types that embed a designated base struct. Because XGo compiles to Go, the feature is first defined at the Go (assembly) level using a naming convention, then exposed to XGo users through syntactic sugar.
+This proposal introduces **Template Recv Method** — a mechanism that gives Go-style embedded-struct polymorphism the ergonomics of C++ virtual dispatch, without adding virtual functions or vtables to XGo's type system. A Template Recv Method is a function whose *receiver type* is a type parameter constrained to types that embed a designated base struct. Because XGo compiles to Go, the feature is defined at the Go (assembly) level using a naming convention, and the XGo compiler then exposes it as a regular method call — with no new XGo declaration syntax required.
 
 ---
 
@@ -105,7 +105,7 @@ The design of any new XGo feature must begin with a precise Go encoding. For Tem
 A Template Recv Method is encoded in Go as a package-level generic function following the convention:
 
 ```
-XGot_<BaseType>_<MethodName>[T <constraint>](recv T, ...)
+XGot_<BaseType>_<MethodName>[T <constraint>](recv *T, ...)
 ```
 
 | Part | Meaning |
@@ -130,7 +130,7 @@ func XGot_Game_Run[T gamer](g *T) {
 }
 ```
 
-The `XGot_` prefix signals to the XGo compiler that this function is the Go-level encoding of a Template Recv Method and should be lifted into a proper method in XGo's type system.
+The `XGot_` prefix signals to the XGo compiler that this function is the Go-level encoding of a Template Recv Method and should be lifted into a proper method on any type embedding `Game`.
 
 ### Default method body
 
@@ -140,12 +140,15 @@ When `Game` itself needs a default implementation of `OnDraw` (so that `Game` sa
 func (g *Game) OnDraw() { /* default, possibly no-op */ }
 ```
 
-### Full self-contained example
+### Full Example
+
+This example reflects the intended division of labour: the framework author writes Go; the end user writes XGo.
+
+#### Go library (framework side)
 
 ```go
+// Package game provides the Game framework base type.
 package game
-
-// ---------- framework side ----------
 
 type Game struct{ /* ... */ }
 
@@ -158,31 +161,36 @@ type gamer interface {
 // Default OnDraw on Game itself (makes *Game satisfy gamer).
 func (g *Game) OnDraw() {}
 
-// XGot_Game_Run is the Go encoding of:  func [T Game] (g *T) Run()
+// XGot_Game_Run is the Go encoding of the Template Recv Method Run.
+// The XGo compiler lifts this into a proper method on any type embedding Game.
 func XGot_Game_Run[T gamer](g *T) {
     g.OnDraw()
 }
+```
 
-// ---------- user side ----------
+#### XGo consumer (user side)
+
+```go
+import "game"
 
 type MyGame struct {
-    Game
+    game.Game
 }
 
 func (g *MyGame) OnDraw() {
     // user-supplied drawing logic
 }
+
+func main() {
+    var a game.Game
+    a.Run()       // dispatches to (*game.Game).OnDraw
+
+    var b MyGame
+    b.Run()       // dispatches to (*MyGame).OnDraw
+}
 ```
 
-Call sites (in Go, before XGo syntactic sugar is added):
-
-```go
-var a Game
-XGot_Game_Run(&a)      // dispatches to (*Game).OnDraw
-
-var b MyGame
-XGot_Game_Run(&b)      // dispatches to (*MyGame).OnDraw
-```
+The XGo compiler recognises `XGot_Game_Run` and exposes it as the method `Run` on any type embedding `game.Game`. The call `b.Run()` is rewritten to `game.XGot_Game_Run(&b)`, and Go's generic instantiation at `T = MyGame` ensures the dispatch reaches `(*MyGame).OnDraw`. No new XGo syntax is required on either side.
 
 ---
 
@@ -201,19 +209,7 @@ This proposal is a direct example of that pattern. The `XGot_`-prefixed function
 
 This is intentional and consistent with XGo's broader design philosophy: when a feature requires low-level or structurally complex declaration syntax that XGo does not yet surface, Go serves as the "assembly language" in which that declaration is written. The XGo layer then provides the ergonomic call-site syntax that makes the feature accessible to end users — in this case, allowing `b.Run()` on a `MyGame` value to dispatch polymorphically to `(*MyGame).OnDraw`, with no manual wiring required.
 
-This pattern appears across XGo's ecosystem wherever the expressive gap between Go and XGo is temporarily bridged by Go-authored glue — until XGo grows the grammar to handle it natively.
-
----
-
-## XGo Syntax (Future Work)
-
-Once the Go-level encoding is established, the XGo compiler can expose Template Recv Methods as real methods. Concrete syntax is left to a follow-on proposal; one candidate is:
-
-```
-func [T Game] (g *T) Run() { ... }
-```
-
-Under this syntax, `b.Run()` on a `MyGame` value would be compiled by XGo into `XGot_Game_Run(&b)`, and the dispatch to `(*MyGame).OnDraw` would happen naturally through Go's generic instantiation.
+Notably, this feature does not require XGo to introduce any new declaration syntax. The `XGot_` convention is sufficient to bridge the expressive gap permanently — not as a temporary measure, but as a deliberate design choice consistent with XGo's conservatism toward syntax additions. The framework author writes Go; the end user writes XGo; the compiler connects the two through the naming convention alone.
 
 ---
 
@@ -245,22 +241,20 @@ Unlike the idiomatic Go workaround, the user of a Template Recv Method does not 
 | User boilerplate | none | `SetDrawer(self)` in ctor | none |
 | Explicit contract | no (implicit override) | interface in framework code | constraint interface |
 | Go-compatible encoding | n/a | yes | yes (`XGot_` convention) |
-| Requires language extension | n/a | no | XGo only (Go side is plain generics) |
+| Requires new XGo syntax | n/a | no | no |
 
 ---
 
 ## Open Questions
 
-1. **Syntax finalization.** The XGo-level syntax `func [T Game] (g *T) Run()` is a placeholder. The follow-on syntax proposal should consider parsing ambiguity with existing generic function syntax.
+1. **Method set promotion.** Should XGo automatically include Template Recv Methods in the method set of `Game` and all embedding types, or should framework authors opt in via an explicit annotation?
 
-2. **Method set promotion.** Should XGo automatically include Template Recv Methods in the method set of `Game` and all embedding types, or should users invoke them via an explicit `xgo` pragma?
+2. **Multiple base constraints.** Can a single Template Recv Method reference more than one base type (e.g., a method that requires embedding both `Game` and `Scene`)? This is deferred to a follow-on proposal.
 
-3. **Multiple base constraints.** Can a single Template Recv Method reference more than one base type (e.g., a method that requires embedding both `Game` and `Scene`)? This is deferred to a follow-on proposal.
-
-4. **Method variant (`XGot_` vs pointer receiver).** The current encoding always takes `*T`. Value-receiver variants, if needed, can be encoded as `XGot_v_<Base>_<Method>` — but use cases are expected to be rare.
+3. **Value-receiver variants.** The current encoding always takes `*T`. Value-receiver variants, if needed, can be encoded as `XGot_v_<Base>_<Method>` — but use cases are expected to be rare.
 
 ---
 
 ## Summary
 
-Template Recv Method fills the specific gap where a framework base type (`Game`) needs to call back into a method provided by a concrete embedding type (`MyGame`), without requiring the user to wire up a dispatcher manually. The feature is grounded in standard Go generics via the `XGot_` naming convention, ensuring full compatibility with the Go toolchain. XGo's compiler layer then lifts these functions into proper methods, delivering C++-style virtual-dispatch ergonomics within Go's explicit, interface-based type system.
+Template Recv Method fills the specific gap where a framework base type (`Game`) needs to call back into a method provided by a concrete embedding type (`MyGame`), without requiring the user to wire up a dispatcher manually. The feature is grounded in standard Go generics via the `XGot_` naming convention, ensuring full compatibility with the Go toolchain. The framework author writes Go; the end user writes XGo and calls `b.Run()` naturally. No new XGo declaration syntax is needed — the naming convention alone is sufficient, and that is by design.
