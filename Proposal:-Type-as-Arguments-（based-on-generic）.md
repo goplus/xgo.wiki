@@ -125,8 +125,30 @@ This feature lives entirely in XGo's compiler front-end. The generated Go code u
 | XGo source | `foo` | Clean name; prefix is stripped by the compiler |
 | Generated Go | `XGox_foo[T1, …, Tm](…)` | Standard generic instantiation |
 
+## Constraints
+
+### No mixing with "Type as Arguments (based on reflect.Type)"
+
+XGo also supports a separate feature where a function accepts a `reflect.Type` value as its first argument, allowing callers to pass a type expression in its place. These two features must not be combined. Specifically, for any function prefixed with `XGox_`, its first value parameter `arg1` **must not** be of type `reflect.Type`. The XGo compiler rejects such declarations with a compile-time error:
+
+```
+XGox_-prefixed function cannot have reflect.Type as its first parameter;
+use the reflect.Type-based convention instead.
+```
+
+This rule keeps the two features mutually exclusive and unambiguous: `XGox_` always means generic type arguments, never a `reflect.Type` value.
+
+### Name conflict is a compile error
+
+If a package exports both `foo` and `XGox_foo`, the XGo compiler raises a **compile-time error** rather than silently picking one:
+
+```
+ambiguous name "foo": package exports both "foo" and "XGox_foo"
+```
+
+Package authors are responsible for ensuring no such conflict exists. This makes the naming contract explicit and avoids surprising shadowing behaviour.
+
 ## Open Questions
 
-1. **Conflict resolution** — if a package exports both `foo` and `XGox_foo`, which takes precedence in XGo? Proposal: `XGox_foo` wins and `foo` is inaccessible by its plain name.
-2. **Method support** — should `XGox_` also apply to methods on generic types? Deferred to a follow-up proposal.
-3. **Tooling** — `gopls`, `xgo doc`, and other tools should be updated to strip the prefix and present the clean signature to XGo users.
+1. **Method support** — should `XGox_` also apply to methods on generic types? Deferred to a follow-up proposal.
+2. **Tooling** — `gopls`, `xgo doc`, and other tools should be updated to strip the prefix and present the clean signature to XGo users.
