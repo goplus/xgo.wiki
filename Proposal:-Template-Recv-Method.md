@@ -105,7 +105,7 @@ The design of any new XGo feature must begin with a precise Go encoding. For Tem
 A Template Recv Method is encoded in Go as a package-level generic function following the convention:
 
 ```
-XGot_<BaseType>_<MethodName>[T <constraint>](recv *T, ...)
+XGot_<BaseType>_<MethodName>[T <constraint>](recv T, ...)
 ```
 
 | Part | Meaning |
@@ -124,7 +124,7 @@ type gamer interface {
 }
 
 // Template Recv Method for Game.Run
-func XGot_Game_Run[T gamer](g *T) {
+func XGot_Game_Run[T gamer](g T) {
     // g is the concrete receiver; g.OnDraw() calls the concrete OnDraw.
     g.OnDraw()
 }
@@ -163,7 +163,7 @@ func (g *Game) OnDraw() {}
 
 // XGot_Game_Run is the Go encoding of the Template Recv Method Run.
 // The XGo compiler lifts this into a proper method on any type embedding Game.
-func XGot_Game_Run[T gamer](g *T) {
+func XGot_Game_Run[T gamer](g T) {
     g.OnDraw()
 }
 ```
@@ -221,7 +221,7 @@ XGo's Go-encoding layer (its "assembly language") must be valid, idiomatic Go. I
 
 ### Why move the receiver to a parameter position?
 
-Go does not allow generic receivers of the form `func [T C] (g *T) M()` — the receiver's type must be the package's own named type. Moving the receiver to a regular parameter position (`func XGot_Base_Method[T C](g *T)`) is therefore the only way to encode the semantics in standard Go generics.
+Go does not allow generic receivers of the form `func [T C] (g T) M()` — the receiver's type must be the package's own named type. Moving the receiver to a regular parameter position (`func XGot_Base_Method[T C](g T)`) is therefore the only way to encode the semantics in standard Go generics.
 
 ### Why a separate constraint interface (`gamer`)?
 
@@ -242,16 +242,6 @@ Unlike the idiomatic Go workaround, the user of a Template Recv Method does not 
 | Explicit contract | no (implicit override) | interface in framework code | constraint interface |
 | Go-compatible encoding | n/a | yes | yes (`XGot_` convention) |
 | Requires new XGo syntax | n/a | no | no |
-
----
-
-## Open Questions
-
-1. **Method set promotion.** Should XGo automatically include Template Recv Methods in the method set of `Game` and all embedding types, or should framework authors opt in via an explicit annotation?
-
-2. **Multiple base constraints.** Can a single Template Recv Method reference more than one base type (e.g., a method that requires embedding both `Game` and `Scene`)? This is deferred to a follow-on proposal.
-
-3. **Value-receiver variants.** The current encoding always takes `*T`. Value-receiver variants, if needed, can be encoded as `XGot_v_<Base>_<Method>` — but use cases are expected to be rare.
 
 ---
 
