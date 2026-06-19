@@ -5,7 +5,7 @@ XGo extends Go's generic function call syntax by allowing type parameters that c
 Go's generic function call syntax requires users to supply non-inferrable type parameters inside square brackets:
 
 ```go
-foo[T1, T2](arg1, arg2)
+foo[T1, T2, ...](arg1, arg2, ...)
 ```
 
 While precise, this syntax is unfamiliar to beginners, especially those coming from dynamically typed or scripting backgrounds. XGo aims to lower the barrier for new programmers and make generic APIs feel more natural and expressive.
@@ -137,7 +137,7 @@ Consider a function with one non-inferrable generic type parameter `T` and a `re
 
 ```go
 // Declaration (in Go)
-func XGox_foo[T any](t reflect.Type, src T) { ... }
+func XGox_foo[T any](t reflect.Type, ...) { ... }
 ```
 
 The XGo call requires the generic type argument `T` as a leading bare type, while the `reflect.Type` parameter must be supplied with an explicit `reflect.TypeFor[...]()`:
