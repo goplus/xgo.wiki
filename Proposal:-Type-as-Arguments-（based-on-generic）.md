@@ -131,20 +131,31 @@ This feature lives entirely in XGo's compiler front-end. The generated Go code u
 
 XGo also supports a separate feature where a function accepts a `reflect.Type` value as its first argument, allowing callers to pass a bare type expression in its place. These two features must not be combined in a single call.
 
-Specifically, if an `XGox_`-prefixed function has `reflect.Type` as its first value parameter `arg1`, the caller **must not** pass a bare type expression for that argument. Instead, the caller must use `reflect.TypeFor[T]()` explicitly:
+Specifically, if an `XGox_`-prefixed function has `reflect.Type` among its value parameters, the caller **must not** pass a bare type expression for that `reflect.Type` argument. Instead, the caller must use `reflect.TypeFor[T]()` explicitly.
+
+Consider a function with one non-inferrable generic type parameter `T` and a `reflect.Type` value parameter:
 
 ```go
-// Declaration
-func XGox_foo[T any](t reflect.Type, arg1 ArgT1, ...) { ... }
-
-// WRONG — bare type expression is not allowed for a reflect.Type parameter
-foo(int, someValue)
-
-// CORRECT — use reflect.TypeFor explicitly
-foo(reflect.TypeFor[int](), someValue)
+// Declaration (in Go)
+func XGox_foo[T any](t reflect.Type, src T) { ... }
 ```
 
-This rule prevents ambiguity: within an `XGox_`-prefixed call, leading bare type expressions are always consumed as generic type arguments `T1, ..., Tm`, never silently coerced into a `reflect.Type` value.
+The XGo call requires the generic type argument `T` as a leading bare type, while the `reflect.Type` parameter must be supplied with an explicit `reflect.TypeFor[...]()`:
+
+```go
+// WRONG — bare type for the reflect.Type argument is not allowed
+foo(int, string, someValue)
+//  ^^^  ^^^^^^
+//   |     |
+//   |     ambiguous: is this T or a reflect.Type shorthand?
+//   T (generic, OK as bare type)
+
+// CORRECT — T is passed as a bare type; reflect.Type is passed explicitly
+foo(int, reflect.TypeFor[string](), someValue)
+// expands to: XGox_foo[int](reflect.TypeFor[string](), someValue)
+```
+
+This rule prevents ambiguity: within an `XGox_`-prefixed call, leading bare type expressions are always and only consumed as generic type arguments `T1, ..., Tm`. A `reflect.Type` value parameter is never filled by a bare type expression, regardless of its position in the signature.
 
 ### Name conflict is a compile error
 
@@ -155,6 +166,23 @@ ambiguous name "foo": package exports both "foo" and "XGox_foo"
 ```
 
 Package authors are responsible for ensuring no such conflict exists. This makes the naming contract explicit and avoids surprising shadowing behaviour.
+
+## Go as XGo's "Assembly Language"
+
+> Go Is XGo's "Assembly Language"
+>
+> That framing sounds bold, but it is precise. XGo does not treat Go as a mere transport medium the way some "compiles-to-Go" languages do. XGo treats Go as its **semantic foundation**:
+> - Every XGo package can be translated one-to-one into a Go package.
+> - The translated Go package **preserves semantics exactly** and can be consumed by any standard Go toolchain.
+> - Conversely, that translated Go package can also be imported by other XGo code, with no bridging layer required.
+>
+> This means XGo's type system, memory model, and concurrency primitives are all inherited directly from Go. Go's compiler-level verification applies uniformly to all XGo source — no exceptions, no carve-outs.
+
+This proposal is a direct example of that pattern. The `XGox_`-prefixed function **must be defined in Go**, not in XGo. XGo currently has no grammar to express a generic function declaration with the `XGox_` prefix semantics — the prefix convention is a contract between the Go author and the XGo compiler, not something XGo source can produce itself.
+
+This is intentional and consistent with XGo's broader design philosophy: when a feature requires low-level or structurally complex declaration syntax that XGo does not yet surface, Go serves as the "assembly language" in which that declaration is written. The XGo layer then provides the ergonomic call-site syntax that makes the feature accessible to end users.
+
+This pattern appears across XGo's ecosystem wherever the expressive gap between Go and XGo is temporarily bridged by Go-authored glue — until XGo grows the grammar to handle it natively.
 
 ## Open Questions
 
