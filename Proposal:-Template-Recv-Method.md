@@ -96,25 +96,6 @@ b.Run()       // T inferred as MyGame → calls MyGame.OnDraw
 
 ---
 
-## Go as XGo's "Assembly Language"
-
-> Go Is XGo's "Assembly Language"
->
-> That framing sounds bold, but it is precise. XGo does not treat Go as a mere transport medium the way some "compiles-to-Go" languages do. XGo treats Go as its **semantic foundation**:
-> - Every XGo package can be translated one-to-one into a Go package.
-> - The translated Go package **preserves semantics exactly** and can be consumed by any standard Go toolchain.
-> - Conversely, that translated Go package can also be imported by other XGo code, with no bridging layer required.
->
-> This means XGo's type system, memory model, and concurrency primitives are all inherited directly from Go. Go's compiler-level verification applies uniformly to all XGo source — no exceptions, no carve-outs.
-
-This proposal is a direct example of that pattern. The `XGot_`-prefixed function **must be defined in Go**, not in XGo. XGo currently has no grammar to express a generic function declaration with the `XGot_` prefix semantics — the prefix convention is a contract between the Go author and the XGo compiler, not something XGo source can produce itself.
-
-This is intentional and consistent with XGo's broader design philosophy: when a feature requires low-level or structurally complex declaration syntax that XGo does not yet surface, Go serves as the "assembly language" in which that declaration is written. The XGo layer then provides the ergonomic call-site syntax that makes the feature accessible to end users — in this case, allowing `b.Run()` on a `MyGame` value to dispatch polymorphically to `(*MyGame).OnDraw`, with no manual wiring required.
-
-This pattern appears across XGo's ecosystem wherever the expressive gap between Go and XGo is temporarily bridged by Go-authored glue — until XGo grows the grammar to handle it natively.
-
----
-
 ## Go-Level Encoding ("Assembly" Representation)
 
 The design of any new XGo feature must begin with a precise Go encoding. For Template Recv Method, that encoding is a package-level generic function following the `XGot_` naming convention.
@@ -202,6 +183,25 @@ XGot_Game_Run(&a)      // dispatches to (*Game).OnDraw
 var b MyGame
 XGot_Game_Run(&b)      // dispatches to (*MyGame).OnDraw
 ```
+
+---
+
+## Go as XGo's "Assembly Language"
+
+> Go Is XGo's "Assembly Language"
+>
+> That framing sounds bold, but it is precise. XGo does not treat Go as a mere transport medium the way some "compiles-to-Go" languages do. XGo treats Go as its **semantic foundation**:
+> - Every XGo package can be translated one-to-one into a Go package.
+> - The translated Go package **preserves semantics exactly** and can be consumed by any standard Go toolchain.
+> - Conversely, that translated Go package can also be imported by other XGo code, with no bridging layer required.
+>
+> This means XGo's type system, memory model, and concurrency primitives are all inherited directly from Go. Go's compiler-level verification applies uniformly to all XGo source — no exceptions, no carve-outs.
+
+This proposal is a direct example of that pattern. The `XGot_`-prefixed function **must be defined in Go**, not in XGo. XGo currently has no grammar to express a generic function declaration with the `XGot_` prefix semantics — the prefix convention is a contract between the Go author and the XGo compiler, not something XGo source can produce itself.
+
+This is intentional and consistent with XGo's broader design philosophy: when a feature requires low-level or structurally complex declaration syntax that XGo does not yet surface, Go serves as the "assembly language" in which that declaration is written. The XGo layer then provides the ergonomic call-site syntax that makes the feature accessible to end users — in this case, allowing `b.Run()` on a `MyGame` value to dispatch polymorphically to `(*MyGame).OnDraw`, with no manual wiring required.
+
+This pattern appears across XGo's ecosystem wherever the expressive gap between Go and XGo is temporarily bridged by Go-authored glue — until XGo grows the grammar to handle it natively.
 
 ---
 
