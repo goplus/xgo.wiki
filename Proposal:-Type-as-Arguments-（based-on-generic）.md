@@ -129,14 +129,22 @@ This feature lives entirely in XGo's compiler front-end. The generated Go code u
 
 ### No mixing with "Type as Arguments (based on reflect.Type)"
 
-XGo also supports a separate feature where a function accepts a `reflect.Type` value as its first argument, allowing callers to pass a type expression in its place. These two features must not be combined. Specifically, for any function prefixed with `XGox_`, its first value parameter `arg1` **must not** be of type `reflect.Type`. The XGo compiler rejects such declarations with a compile-time error:
+XGo also supports a separate feature where a function accepts a `reflect.Type` value as its first argument, allowing callers to pass a bare type expression in its place. These two features must not be combined in a single call.
 
-```
-XGox_-prefixed function cannot have reflect.Type as its first parameter;
-use the reflect.Type-based convention instead.
+Specifically, if an `XGox_`-prefixed function has `reflect.Type` as its first value parameter `arg1`, the caller **must not** pass a bare type expression for that argument. Instead, the caller must use `reflect.TypeFor[T]()` explicitly:
+
+```go
+// Declaration
+func XGox_foo[T any](t reflect.Type, arg1 ArgT1, ...) { ... }
+
+// WRONG — bare type expression is not allowed for a reflect.Type parameter
+foo(int, someValue)
+
+// CORRECT — use reflect.TypeFor explicitly
+foo(reflect.TypeFor[int](), someValue)
 ```
 
-This rule keeps the two features mutually exclusive and unambiguous: `XGox_` always means generic type arguments, never a `reflect.Type` value.
+This rule prevents ambiguity: within an `XGox_`-prefixed call, leading bare type expressions are always consumed as generic type arguments `T1, ..., Tm`, never silently coerced into a `reflect.Type` value.
 
 ### Name conflict is a compile error
 
@@ -150,5 +158,5 @@ Package authors are responsible for ensuring no such conflict exists. This makes
 
 ## Open Questions
 
-1. **Method support** — should `XGox_` also apply to methods on generic types? Deferred to a follow-up proposal.
+1. **Method support** — `XGox_` will also apply to methods, but the details are more involved and will be addressed in a dedicated follow-up proposal.
 2. **Tooling** — `gopls`, `xgo doc`, and other tools should be updated to strip the prefix and present the clean signature to XGo users.
