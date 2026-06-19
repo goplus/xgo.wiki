@@ -129,7 +129,7 @@ This feature lives entirely in XGo's compiler front-end. The generated Go code u
 
 ### No mixing with "Type as Arguments (based on reflect.Type)"
 
-XGo also supports a separate feature where a function accepts a `reflect.Type` value as its first argument, allowing callers to pass a bare type expression in its place. These two features must not be combined in a single call.
+XGo also supports a separate feature where a function accepts `reflect.Type` values as its arguments, allowing callers to pass a bare type expression in its place. These two features must not be combined in a single call.
 
 Specifically, if an `XGox_`-prefixed function has `reflect.Type` among its value parameters, the caller **must not** pass a bare type expression for that `reflect.Type` argument. Instead, the caller must use `reflect.TypeFor[T]()` explicitly.
 
