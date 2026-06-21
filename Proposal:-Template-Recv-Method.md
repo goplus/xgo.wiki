@@ -13,34 +13,34 @@ Go intentionally omits virtual functions. Polymorphism is achieved through inter
 ```cpp
 class Game {
 public:
-    virtual void OnDraw() = 0;   // subclass must implement
-    void Run() { /* calls OnDraw() */ }
+    virtual void OnUpdate() = 0;   // subclass must implement
+    void Run() { /* calls OnUpdate() */ }
 };
 
 class MyGame : public Game {
-    void OnDraw() override { /* ... */ }
+    void OnUpdate() override { /* ... */ }
 };
 ```
 
-`Run` calls the override of `OnDraw` that belongs to the concrete subclass. This is straightforward virtual dispatch.
+`Run` calls the override of `OnUpdate` that belongs to the concrete subclass. This is straightforward virtual dispatch.
 
 ### The idiomatic Go equivalent
 
 ```go
-type Drawer interface {
-    OnDraw()
+type Updater interface {
+    OnUpdate()
 }
 
 type Game struct {
-    drawer Drawer
+    updater Updater
 }
 
-func (g *Game) SetDrawer(drawer Drawer) {
-    g.drawer = drawer
+func (g *Game) SetUpdater(updater Updater) {
+    g.updater = updater
 }
 
 func (g *Game) Run() {
-    // calls g.drawer.OnDraw() internally
+    // calls g.updater.OnUpdate() internally
 }
 
 type MyGame struct {
@@ -49,16 +49,16 @@ type MyGame struct {
 
 func NewMyGame() *MyGame {
     g := new(MyGame)
-    g.SetDrawer(g)   // ← caller must remember this
+    g.SetUpdater(g)   // ← caller must remember this
     return g
 }
 
-func (g *MyGame) OnDraw() { /* ... */ }
+func (g *MyGame) OnUpdate() { /* ... */ }
 ```
 
 The approach is correct and explicit, but it imposes two burdens on framework users:
 
-1. They must call `SetDrawer(self)` in every constructor, an easy mistake to forget.
+1. They must call `SetUpdater(self)` in every constructor, an easy mistake to forget.
 2. The relationship between `Game` and the callback interface is invisible at the type-declaration site.
 
 ---
@@ -74,13 +74,13 @@ A **Template Recv Method** is a method whose *receiver type* is itself a type pa
 The following is *illustrative pseudocode* — not XGo syntax — that expresses the intended semantics:
 
 ```
-// A default implementation of OnDraw, attached to Game itself.
-func [g *Game] OnDraw() { ... }
+// A default implementation of OnUpdate, attached to Game itself.
+func [g *Game] OnUpdate() { ... }
 
 // Run is a template method: T must embed Game.
-// Calling g.OnDraw() inside Run dispatches to T's OnDraw, not Game's.
+// Calling g.OnUpdate() inside Run dispatches to T's OnUpdate, not Game's.
 func [T Game] (g *T) Run() {
-    g.OnDraw()   // dispatches to MyGame.OnDraw when T = MyGame
+    g.OnUpdate()   // dispatches to MyGame.OnUpdate when T = MyGame
 }
 ```
 
@@ -88,10 +88,10 @@ Call sites:
 
 ```go
 var a Game
-a.Run()       // T inferred as Game  → calls Game.OnDraw
+a.Run()       // T inferred as Game  → calls Game.OnUpdate
 
 var b MyGame
-b.Run()       // T inferred as MyGame → calls MyGame.OnDraw
+b.Run()       // T inferred as MyGame → calls MyGame.OnUpdate
 ```
 
 ---
@@ -120,13 +120,13 @@ XGot_<BaseType>_<MethodName>[T <constraint>](recv T, ...)
 ```go
 // The callback interface: what Game.Run needs from the concrete type.
 type gamer interface {
-    OnDraw()
+    OnUpdate()
 }
 
 // Template Recv Method for Game.Run
 func XGot_Game_Run[T gamer](g T) {
-    // g is the concrete receiver; g.OnDraw() calls the concrete OnDraw.
-    g.OnDraw()
+    // g is the concrete receiver; g.OnUpdate() calls the concrete OnUpdate.
+    g.OnUpdate()
 }
 ```
 
@@ -134,10 +134,10 @@ The `XGot_` prefix signals to the XGo compiler that this function is the Go-leve
 
 ### Default method body
 
-When `Game` itself needs a default implementation of `OnDraw` (so that `Game` satisfies `gamer` and can be used standalone), it is declared normally:
+When `Game` itself needs a default implementation of `OnUpdate` (so that `Game` satisfies `gamer` and can be used standalone), it is declared normally:
 
 ```go
-func (g *Game) OnDraw() { /* default, possibly no-op */ }
+func (g *Game) OnUpdate() { /* default, possibly no-op */ }
 ```
 
 ### Full Example
@@ -155,16 +155,16 @@ type Game struct{ /* ... */ }
 // gamer is the internal constraint interface.
 // It lists exactly the callbacks that Game's template methods require.
 type gamer interface {
-    OnDraw()
+    OnUpdate()
 }
 
-// Default OnDraw on Game itself (makes *Game satisfy gamer).
-func (g *Game) OnDraw() {}
+// Default OnUpdate on Game itself (makes *Game satisfy gamer).
+func (g *Game) OnUpdate() {}
 
 // XGot_Game_Run is the Go encoding of the Template Recv Method Run.
 // The XGo compiler lifts this into a proper method on any type embedding Game.
 func XGot_Game_Run[T gamer](g T) {
-    g.OnDraw()
+    g.OnUpdate()
 }
 ```
 
@@ -177,20 +177,20 @@ type MyGame struct {
     game.Game
 }
 
-func (g *MyGame) OnDraw() {
+func (g *MyGame) OnUpdate() {
     // user-supplied drawing logic
 }
 
 func main() {
     var a game.Game
-    a.Run()       // dispatches to (*game.Game).OnDraw
+    a.Run()       // dispatches to (*game.Game).OnUpdate
 
     var b MyGame
-    b.Run()       // dispatches to (*MyGame).OnDraw
+    b.Run()       // dispatches to (*MyGame).OnUpdate
 }
 ```
 
-The XGo compiler recognises `XGot_Game_Run` and exposes it as the method `Run` on any type embedding `game.Game`. The call `b.Run()` is rewritten to `game.XGot_Game_Run(&b)`, and Go's generic instantiation at `T = MyGame` ensures the dispatch reaches `(*MyGame).OnDraw`. No new XGo syntax is required on either side.
+The XGo compiler recognises `XGot_Game_Run` and exposes it as the method `Run` on any type embedding `game.Game`. The call `b.Run()` is rewritten to `game.XGot_Game_Run(&b)`, and Go's generic instantiation at `T = MyGame` ensures the dispatch reaches `(*MyGame).OnUpdate`. No new XGo syntax is required on either side.
 
 ---
 
@@ -207,7 +207,7 @@ The XGo compiler recognises `XGot_Game_Run` and exposes it as the method `Run` o
 
 This proposal is a direct example of that pattern. The `XGot_`-prefixed function **must be defined in Go**, not in XGo. XGo currently has no grammar to express a generic function declaration with the `XGot_` prefix semantics — the prefix convention is a contract between the Go author and the XGo compiler, not something XGo source can produce itself.
 
-This is intentional and consistent with XGo's broader design philosophy: when a feature requires low-level or structurally complex declaration syntax that XGo does not yet surface, Go serves as the "assembly language" in which that declaration is written. The XGo layer then provides the ergonomic call-site syntax that makes the feature accessible to end users — in this case, allowing `b.Run()` on a `MyGame` value to dispatch polymorphically to `(*MyGame).OnDraw`, with no manual wiring required.
+This is intentional and consistent with XGo's broader design philosophy: when a feature requires low-level or structurally complex declaration syntax that XGo does not yet surface, Go serves as the "assembly language" in which that declaration is written. The XGo layer then provides the ergonomic call-site syntax that makes the feature accessible to end users — in this case, allowing `b.Run()` on a `MyGame` value to dispatch polymorphically to `(*MyGame).OnUpdate`, with no manual wiring required.
 
 Notably, this feature does not require XGo to introduce any new declaration syntax. The `XGot_` convention is sufficient to bridge the expressive gap permanently — not as a temporary measure, but as a deliberate design choice consistent with XGo's conservatism toward syntax additions. The framework author writes Go; the end user writes XGo; the compiler connects the two through the naming convention alone.
 
@@ -227,7 +227,7 @@ Go does not allow generic receivers of the form `func [T C] (g T) M()` — the r
 
 The constraint interface makes the dependency explicit: it states precisely which callbacks `Run` requires. This is more maintainable than relying on the full method set of a concrete type and ensures the XGo compiler can verify that any type passed as `T` provides exactly the methods that the template method calls.
 
-### No implicit `SetDrawer` required
+### No implicit `SetUpdater` required
 
 Unlike the idiomatic Go workaround, the user of a Template Recv Method does not need to call any registration function. The dispatch is handled at the call site by Go's generic instantiation — no runtime bookkeeping is introduced.
 
@@ -235,10 +235,10 @@ Unlike the idiomatic Go workaround, the user of a Template Recv Method does not 
 
 ## Comparison
 
-| | C++ virtual | Idiomatic Go (interface + SetDrawer) | Template Recv Method |
+| | C++ virtual | Idiomatic Go (interface + SetUpdater) | Template Recv Method |
 |---|---|---|---|
 | Runtime cost | vtable lookup | interface dispatch | interface dispatch (same) |
-| User boilerplate | none | `SetDrawer(self)` in ctor | none |
+| User boilerplate | none | `SetUpdater(self)` in ctor | none |
 | Explicit contract | no (implicit override) | interface in framework code | constraint interface |
 | Go-compatible encoding | n/a | yes | yes (`XGot_` convention) |
 | Requires new XGo syntax | n/a | no | no |
