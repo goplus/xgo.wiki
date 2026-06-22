@@ -1,4 +1,4 @@
-Extend the [Simplified Enum Type Declaration](https://github.com/goplus/xgo/issues/2751) feature to permit multiple enum types to share identical underlying constant values, provided the values are unambiguous within each type.
+Extend the [Simplified Enum Type Declaration](https://github.com/goplus/xgo/issues/2751) feature to permit multiple enum types to share identical underlying constant values when they use the same constant name, instead of treating this as a redeclaration error.
 
 ## Background
 
@@ -13,7 +13,7 @@ type Identifier const (
 ```
 
 - `Identifier` becomes a new named type.
-- Each `Name` becomes a constant of type `Identifier`.
+- Each `Name` becomes a **package-level** constant of type `Identifier`.
 - `Expr` follows the same rules as ordinary `const` declarations, including `iota` support and the "repeat previous expression" shorthand.
 
 For example:
@@ -30,7 +30,7 @@ type Weekday const (
 )
 ```
 
-This expands to underlying type `int` and is equivalent to:
+This expands to underlying type `int` and generates:
 
 ```go
 type Weekday int
@@ -45,9 +45,11 @@ const (
 )
 ```
 
+Because each enum constant is a package-level identifier, it is accessed **directly by name** — `Sunday`, `Monday`, etc. — not via a type-qualified form like `Weekday.Sunday`.
+
 ## Motivation
 
-In real-world applications, it is common for different enum types to share a sentinel value with the same semantic meaning — most typically an empty or "no value" state. For example:
+Because enum constants are package-level identifiers, two enum types in the same package that both declare a constant with the same name will currently produce a redeclaration error. In practice, however, it is very common for different enum types to independently use the same sentinel name — most typically `None` — with identical underlying values. For example:
 
 ```go
 type RepeatMode const (
@@ -74,24 +76,53 @@ type MonthlyRepeatOnDay const (
 )
 ```
 
-Here, `RepeatMode.None` and `MonthlyRepeatOnDay.None` both have the underlying value `""`. This is intentional and meaningful: each type independently models the concept of "not set". Forbidding this would force awkward workarounds such as distinct sentinel strings (e.g. `"none-repeat"` vs `"none-monthly"`) that compromise readability and correctness.
-
-Under the current design (inherited from Go's package-level `const` blocks), two enum types in the same package cannot both declare a constant named `None` with the same value because both expand to package-level constants, causing a redeclaration conflict.
+Both types declare `None = ""`. This is intentional: each type independently models the concept of "not set" with the same natural sentinel. The current prohibition forces awkward workarounds — distinct sentinel strings, extra wrapper types, or giving up enum types entirely — all of which compromise readability and domain correctness.
 
 ## Proposal
 
 ### Rule
 
-Two or more enum type declarations in the same package may define constants with the **same name and same underlying value**. This is legal as long as:
+Two or more enum type declarations in the same package may declare constants with the **same name**, provided that all such declarations share the **same underlying value**. Specifically:
 
-1. The shared name resolves to the **same value** across all enum types that use it.
-2. Within a single enum type, all constant names remain unique (no duplicates within one type).
-
-When the above conditions hold, the XGo compiler emits a single package-level constant for the shared value and maps it to all relevant types without conflict.
+1. If a name `N` is declared in multiple enum types and all declarations assign the same constant value `V`, the declarations are merged: `N` is emitted once as an untyped constant with value `V`, and each enum type gains a typed alias for `N`.
+2. If a name `N` is declared in multiple enum types but with **different** underlying values, it is a compile-time error.
+3. Within a single enum type, all constant names must remain unique.
 
 ### Legality examples
 
-**Legal** — `None = ""` appears in both types with identical values:
+**Legal** — `None = ""` appears in both types with the same value:
+
+```go
+type RepeatMode const (
+    None    = ""
+    Once    = "Once"
+    ...
+)
+
+type MonthlyRepeatOnDay const (
+    None   = ""
+    Sunday = "Sunday"
+    ...
+)
+```
+
+**Illegal** — `None` appears in both types but with *different* values:
+
+```go
+type RepeatMode const (
+    None = "none"
+)
+
+type MonthlyRepeatOnDay const (
+    None = "no repeat"  // error: "None" already declared with value "none"
+)
+```
+
+## Generated Go Code
+
+### Shared-name case
+
+The XGo source:
 
 ```go
 type RepeatMode const (
@@ -118,39 +149,56 @@ type MonthlyRepeatOnDay const (
 )
 ```
 
-**Illegal** — `None` appears in both types but with *different* underlying values:
+generates:
 
 ```go
-type RepeatMode const (
-    None = "none"       // value: "none"
+type RepeatMode string
+type MonthlyRepeatOnDay string
+
+const None = ""   // untyped string constant; usable as both RepeatMode and MonthlyRepeatOnDay
+
+const (
+    Once    RepeatMode = "Once"
+    Daily   RepeatMode = "Daily"
+    Weekly  RepeatMode = "Weekly"
+    Monthly RepeatMode = "Monthly"
+    Yearly  RepeatMode = "Yearly"
 )
 
-type MonthlyRepeatOnDay const (
-    None = "no repeat"  // value: "no repeat" — conflicts with RepeatMode.None
+const (
+    Sunday     MonthlyRepeatOnDay = "Sunday"
+    Monday     MonthlyRepeatOnDay = "Monday"
+    Tuesday    MonthlyRepeatOnDay = "Tuesday"
+    Wednesday  MonthlyRepeatOnDay = "Wednesday"
+    Thursday   MonthlyRepeatOnDay = "Thursday"
+    Friday     MonthlyRepeatOnDay = "Friday"
+    Saturday   MonthlyRepeatOnDay = "Saturday"
+    Day        MonthlyRepeatOnDay = "day"
+    Weekday    MonthlyRepeatOnDay = "weekday"
+    WeekendDay MonthlyRepeatOnDay = "weekend day"
 )
 ```
 
-This is a compile-time error because the two definitions of `None` carry different values. Allowing this would make the name `None` ambiguous and defeat the value-identity guarantee that makes cross-type sharing safe.
+Because `None` is an untyped string constant with value `""`, it is assignable to both `RepeatMode` and `MonthlyRepeatOnDay` variables without any explicit conversion, exactly as if each type had declared it directly.
 
-## Semantics
+### No-sharing case (baseline, for reference)
 
-### Type safety
-
-Even when the underlying value is shared, the two enum constants remain distinct types. `RepeatMode.None` and `MonthlyRepeatOnDay.None` are **not** assignable to each other without an explicit conversion:
+When no name is shared across enum types, nothing changes from the existing behavior. Each constant is emitted with its own typed declaration:
 
 ```go
-var r RepeatMode = RepeatMode.None           // OK
-var m MonthlyRepeatOnDay = MonthlyRepeatOnDay.None  // OK
-r = MonthlyRepeatOnDay.None                  // compile error: type mismatch
+type Weekday int
+const (
+    Sunday    Weekday = iota
+    Monday
+    Tuesday
+    Wednesday
+    Thursday
+    Friday
+    Saturday
+)
 ```
 
-### Unqualified name resolution
-
-When `None` is used without a type qualifier inside the package, the compiler resolves it by the usual XGo name-lookup rules. If the context type is unambiguous (e.g. a variable declared as `RepeatMode`), the correct typed constant is selected automatically. If the context is ambiguous, the programmer must qualify the name.
-
-### `iota`-based enums
-
-Sharing is equally applicable to integer-based enums:
+### `iota`-based shared constants
 
 ```go
 type Direction const (
@@ -162,36 +210,72 @@ type Direction const (
 )
 
 type Priority const (
-    None = 0   // same underlying value as Direction.None
+    None = 0
     Low  = 1
     High = 2
 )
 ```
 
-This is legal because both `None` constants carry the value `0`.
+generates:
 
-## Error messages
+```go
+type Direction int
+type Priority int
 
-When two enum types declare the same name with **different** underlying values, the compiler should emit a clear diagnostic:
+const None = 0   // untyped integer constant; assignable to both Direction and Priority
+
+const (
+    North Direction = 1
+    South Direction = 2
+    East  Direction = 3
+    West  Direction = 4
+)
+
+const (
+    Low  Priority = 1
+    High Priority = 2
+)
+```
+
+## Semantics
+
+### Type safety
+
+`None` being an untyped constant means it is assignable to any enum type whose underlying type is compatible, just like an untyped numeric or string literal. However, the two enum types themselves remain distinct named types and are **not** mutually assignable:
+
+```go
+var r RepeatMode        = None  // OK: untyped "" is assignable to RepeatMode
+var m MonthlyRepeatOnDay = None  // OK: untyped "" is assignable to MonthlyRepeatOnDay
+r = m                            // compile error: cannot use MonthlyRepeatOnDay as RepeatMode
+```
+
+### Name resolution
+
+`None` is a single package-level identifier. There is no ambiguity: it resolves to the untyped constant `""` (or `0`, etc.) regardless of which enum type is expected in context. Type checking then validates the assignment against the target type as usual.
+
+## Error Messages
+
+When two enum types declare the same name with different underlying values, the compiler emits:
 
 ```
 ./example.xgo:8:5: enum constant "None" already declared with value "none" (RepeatMode);
     cannot redeclare with value "no repeat" (MonthlyRepeatOnDay)
 ```
 
-## Implementation notes
+## Implementation Notes
 
-- During enum expansion, the compiler should maintain a package-level registry mapping `(name, value)` pairs to their originating enum types.
-- A new `(name, value)` pair that matches an existing entry is accepted and linked to the new type.
-- A new `(name, different_value)` pair for an already-registered name is rejected with the diagnostic above.
-- The generated Go output can represent the shared constant as a single untyped constant (or typed to the first declaring enum type) and use explicit typed aliases or conversions for the remaining types, depending on the code-generation strategy chosen.
+- During enum expansion, the compiler maintains a package-level registry mapping each constant name to its `(value, originating enum type)`.
+- When a name is encountered again in a subsequent enum type, the compiler checks whether the value matches:
+  - Match → the name is already emitted as an untyped constant; skip re-emission, proceed.
+  - Mismatch → compile-time error.
+- The key insight is that emitting shared names as **untyped constants** (rather than typed to the first declaring enum) gives them natural assignability to all compatible enum types without any special compiler magic at use sites.
 
-## Open questions
+## Open Questions
 
-1. **Cross-package sharing.** This proposal covers same-package declarations only. Cross-package sharing of enum constant names is already handled naturally by Go's qualified identifiers (`pkg.None`) and is out of scope here.
+1. **`String()` / value-to-name converters.** If XGo auto-generates `String()` methods or reverse-lookup tables for enum types, each type's converter should return its own type-local name (`"None"`) regardless of the shared underlying value. This is straightforward since converters are per-type.
 
-2. **Reflection / string conversion.** If XGo generates `String()` or value-to-name converters for enum types, each type's converter should return its own type-local name regardless of value sharing.
+2. **Cross-package sharing.** This proposal covers same-package declarations only. Enum constants from another package are accessed via the package qualifier (`pkg.None`) and do not interact with local declarations.
 
 ## Conclusion
 
-Allowing multiple enum types to share the same underlying value for identically named constants removes an artificial restriction that frequently arises in domain modeling. The rule is simple — same name, same value is allowed; same name, different value is an error — and preserves full type safety because the enum types themselves remain distinct.
+Allowing multiple enum types to share the same constant name when the underlying values are identical removes a common friction point in domain modeling. The rule is minimal — same name + same value is allowed; same name + different value is an error — and the implementation is straightforward: emit the shared name as a single untyped constant. Full type safety is preserved because the enum types themselves remain distinct named types.
