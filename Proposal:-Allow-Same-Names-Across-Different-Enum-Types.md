@@ -222,6 +222,7 @@ When no name is shared across enum types, nothing changes from the existing beha
 
 ```go
 type Weekday int
+
 const (
     Sunday    Weekday = iota
     Monday
