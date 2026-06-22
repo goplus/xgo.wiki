@@ -41,7 +41,7 @@ type FuncDecl struct {
 | Normal XGo    | `func T.Method(...)` | `true` | `FieldList{List: [T]}`            | `"Method"`  |
 | Classfile     | `func name(...)` | `false` | non-nil, set by class (`IsClass=true`) | `"name"` |
 | Classfile     | `func T.Method(...)` | `true` | `FieldList{List: [T]}`            | `"Method"`  |
-| Classfile     | `func .Method(...)` | `true` | `FieldList{List: []}` (empty list) | `"Method"` |
+| Classfile     | `func .Method(...)` | `true` | `FieldList{List: nil}` (empty list) | `"Method"` |
 
 ### Notes
 
