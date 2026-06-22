@@ -16,15 +16,16 @@ const name = ...
 
 ### AST Representation
 
-Static constants use the standard `GenDecl` node with `Tok == token.CONST`. The distinction from a regular Go constant is that the declared identifier carries the type qualifier in its name, expressed as a `SelectorExpr`-style path.
+Static constants use the standard `GenDecl` node with `Tok == token.CONST`. The `ValueSpec.HasStatic` flag is set to `true` whenever any name in the spec is in `.name` or `T.name` form.
 
 | Field | Value |
 |---|---|
 | `GenDecl.Tok` | `token.CONST` |
-| `ValueSpec.Names[i]` | `*Ident` with name `"T.name"` (parsed into a qualified form) |
+| `ValueSpec.HasStatic` | `true` |
+| `ValueSpec.Names[i]` | `*Ident` with name `"T.name"` or `".name"` |
 | `ValueSpec.Values[i]` | the constant expression |
 
-> **Note:** Inside a classfile, `const name = ...` is always static. No extra AST flag is needed; the classfile context implies it. The compiler resolves the owning type `T` from the enclosing classfile declaration.
+> **Note:** Inside a classfile, `const name = ...` is always static. In that case `HasStatic` is `false` because the name carries no `.` or `T.` prefix — the classfile context alone implies static semantics. The compiler resolves the owning type `T` from the enclosing classfile declaration.
 
 ---
 
@@ -43,13 +44,14 @@ var .name V = ...    // implicit: type is inferred from the enclosing classfile
 
 ### AST Representation
 
-Static variables use `GenDecl` with `Tok == token.VAR`.
+Static variables use `GenDecl` with `Tok == token.VAR`. `ValueSpec.HasStatic` is set to `true` for both forms below, because both carry a `.` or `T.` prefix in the name.
 
 #### `T.name` form (explicit type qualifier)
 
 | Field | Value |
 |---|---|
 | `GenDecl.Tok` | `token.VAR` |
+| `ValueSpec.HasStatic` | `true` |
 | `ValueSpec.Names[i]` | `*Ident` representing `T.name` |
 | `ValueSpec.Type` | the variable type `V` (or `nil` if inferred) |
 | `ValueSpec.Values[i]` | the initializer expression (or `nil`) |
@@ -61,6 +63,7 @@ The leading dot signals that the owning type is the enclosing classfile class. T
 | Field | Value |
 |---|---|
 | `GenDecl.Tok` | `token.VAR` |
+| `ValueSpec.HasStatic` | `true` |
 | `ValueSpec.Names[i]` | `*Ident` with name `".name"` |
 | `ValueSpec.Type` | the variable type `V` |
 | `ValueSpec.Values[i]` | the initializer expression (or `nil`) |
@@ -147,7 +150,24 @@ The non-nil but empty `Recv` is the sentinel that distinguishes:
 
 ---
 
-## 5. Reference Resolution Rules
+## 5. `ValueSpec` Node
+
+```go
+type ValueSpec struct {
+    Doc       *CommentGroup // associated documentation; or nil
+    Names     []*Ident      // value names (len >= 1)
+    Type      Expr          // value type; or nil
+    Values    []Expr        // initial values; or nil
+    Comment   *CommentGroup // line comments; or nil
+    HasStatic bool          // true if any name is in ".name" or "T.name" form
+}
+```
+
+`HasStatic` is set to `true` by the parser whenever at least one identifier in `Names` carries a static qualifier — either a leading dot (`.name`) or an explicit type prefix (`T.name`). It is `false` for ordinary `var`/`const` declarations, including plain `const name = ...` inside a classfile where static semantics are implied by context rather than by the name's syntax.
+
+---
+
+## 6. Reference Resolution Rules
 
 ### Outside a classfile
 
@@ -169,7 +189,7 @@ The compiler injects the enclosing classfile type during name resolution. This s
 
 ---
 
-## 6. Design Rationale
+## 7. Design Rationale
 
 ### Why a non-nil empty `Recv` for `.Method`?
 
@@ -182,3 +202,7 @@ Static methods are syntactically close to instance methods; they share the same 
 ### Constants are always static
 
 In XGo classfiles, constants have no per-instance identity by definition. Marking them with a separate `Static` field would be redundant. The compiler treats all `const` declarations inside a classfile as static without additional AST annotation.
+
+### Why `HasStatic` on `ValueSpec` rather than inspecting each `Ident`?
+
+A caller would otherwise have to scan every name in `Names` looking for a leading `.` or a `T.` prefix to determine whether the spec declares any static member. `HasStatic` makes this O(1) and keeps the check at the spec level, consistent with how `FuncDecl.Static` works at the function level. It also provides a clear extension point: if a future spec mixes static and non-static names (currently not allowed, but conceivable), the per-`Ident` dot prefix still carries the ground truth while `HasStatic` serves as a fast summary flag.
