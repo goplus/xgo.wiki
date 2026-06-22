@@ -1,91 +1,17 @@
-XGo extends Go with *static members* — constants, variables, and methods that belong to a type `T` rather than to an instance of `T`. This document describes how these constructs are represented in the XGo AST.
+This document describes the AST representation of static constants, static variables, and static methods/functions in XGo, covering both normal XGo files and classfiles.
 
 ---
 
-## 1. Static Constants
+## Overview
 
-### Syntax
+XGo introduces static members — static constants, static variables, and static methods — as type-scoped declarations. The AST must distinguish these from global declarations and instance members. Two existing node types carry this information:
 
-```go
-// Outside a classfile
-const T.name = ...
-
-// Inside a classfile (all constants are implicitly static)
-const name = ...
-```
-
-### AST Representation
-
-Static constants use the standard `GenDecl` node with `Tok == token.CONST`. The `ValueSpec.HasStatic` flag is set to `true` whenever any name in the spec is in `.name` or `T.name` form.
-
-| Field | Value |
-|---|---|
-| `GenDecl.Tok` | `token.CONST` |
-| `ValueSpec.HasStatic` | `true` |
-| `ValueSpec.Names[i]` | `*Ident` with name `"T.name"` or `".name"` |
-| `ValueSpec.Values[i]` | the constant expression |
-
-> **Note:** Inside a classfile, `const name = ...` is always static. In that case `HasStatic` is `false` because the name carries no `.` or `T.` prefix — the classfile context alone implies static semantics. The compiler resolves the owning type `T` from the enclosing classfile declaration.
+- `FuncDecl` — for functions and methods (static or not)
+- `ValueSpec` — for `const` and `var` declarations (static or not)
 
 ---
 
-## 2. Static Variables
-
-### Syntax
-
-```go
-// Outside a classfile
-var T.name V = ...
-
-// Inside a classfile (two equivalent forms)
-var T.name V = ...   // explicit type qualifier
-var .name V = ...    // implicit: type is inferred from the enclosing classfile
-```
-
-### AST Representation
-
-Static variables use `GenDecl` with `Tok == token.VAR`. `ValueSpec.HasStatic` is set to `true` for both forms below, because both carry a `.` or `T.` prefix in the name.
-
-#### `T.name` form (explicit type qualifier)
-
-| Field | Value |
-|---|---|
-| `GenDecl.Tok` | `token.VAR` |
-| `ValueSpec.HasStatic` | `true` |
-| `ValueSpec.Names[i]` | `*Ident` representing `T.name` |
-| `ValueSpec.Type` | the variable type `V` (or `nil` if inferred) |
-| `ValueSpec.Values[i]` | the initializer expression (or `nil`) |
-
-#### `.name` form (classfile shorthand)
-
-The leading dot signals that the owning type is the enclosing classfile class. The `*Ident` name begins with `.`:
-
-| Field | Value |
-|---|---|
-| `GenDecl.Tok` | `token.VAR` |
-| `ValueSpec.HasStatic` | `true` |
-| `ValueSpec.Names[i]` | `*Ident` with name `".name"` |
-| `ValueSpec.Type` | the variable type `V` |
-| `ValueSpec.Values[i]` | the initializer expression (or `nil`) |
-
-The compiler resolves the owning type from the enclosing classfile context when it encounters a name starting with `.`.
-
----
-
-## 3. Static Functions and Methods
-
-### Syntax
-
-```go
-// Outside a classfile
-func T.Method(arg1 T1, ..., argN TN) (ret1 R1, ..., retM RM)
-
-// Inside a classfile (two equivalent forms)
-func T.Method(arg1 T1, ..., argN TN) (ret1 R1, ..., retM RM)  // explicit type qualifier
-func .Method(arg1 T1, ..., argN TN) (ret1 R1, ..., retM RM)   // implicit classfile type
-```
-
-### AST Node: `FuncDecl`
+## `FuncDecl`: Static Method Representation
 
 ```go
 type FuncDecl struct {
@@ -101,56 +27,32 @@ type FuncDecl struct {
 }
 ```
 
-For all static functions/methods, **`FuncDecl.Static = true`**.
+### Key Fields for Static Methods
 
-### 3.1 `T.Method` Form — Explicit Type Qualifier
+- **`Static bool`**: set to `true` when the declaration is a static method (either `T.Method` or `.Method` form).
+- **`Recv *FieldList`**: carries the receiver type `T` for the `T.Method` form; non-nil but with `len(Recv.List) == 0` for the `.Method` shorthand form in classfiles.
+- **`Name *Ident`**: always holds the bare method name (without the `T.` or `.` prefix).
 
-The receiver type is explicit. `Recv` is a `*FieldList` with exactly one field whose type is `T`.
+### Field Values by Declaration Form
 
-| Field | Value |
-|---|---|
-| `Static` | `true` |
-| `Recv` | `*FieldList` with `len(Recv.List) == 1`; `Recv.List[0].Type` is the type `T` |
-| `Name` | `*Ident` with the method name (e.g., `"Method"`) |
-| `IsClass` | `true` (receiver was set by classfile machinery) |
+| Context       | Syntax          | `Static` | `Recv`                              | `Name`      |
+|---------------|-----------------|----------|-------------------------------------|-------------|
+| Normal XGo    | `func name(...)` | `false` | `nil`                               | `"name"`    |
+| Normal XGo    | `func T.Method(...)` | `true` | `FieldList{List: [T]}`            | `"Method"`  |
+| Classfile     | `func name(...)` | `false` | non-nil, set by class (`IsClass=true`) | `"name"` |
+| Classfile     | `func T.Method(...)` | `true` | `FieldList{List: [T]}`            | `"Method"`  |
+| Classfile     | `func .Method(...)` | `true` | `FieldList{List: []}` (empty list) | `"Method"` |
 
-This mirrors how a regular Go method receiver is represented, except that `Static = true` marks the receiver as non-instance.
+### Notes
 
-### 3.2 `.Method` Form — Implicit Classfile Type
-
-The receiver type is omitted; only the leading dot indicates that this is a static member of the enclosing classfile class.
-
-| Field | Value |
-|---|---|
-| `Static` | `true` |
-| `Recv` | `*FieldList` that is **non-nil** but has `len(Recv.List) == 0` |
-| `Name` | `*Ident` with the method name (e.g., `"Method"`) |
-| `IsClass` | `true` |
-
-The non-nil but empty `Recv` is the sentinel that distinguishes:
-- a plain function (`Recv == nil`)
-- a `.Method` static shorthand (`Recv != nil && len(Recv.List) == 0 && Static == true`)
-- a `T.Method` static method (`Recv != nil && len(Recv.List) == 1 && Static == true`)
-- a regular instance method (`Recv != nil && len(Recv.List) == 1 && Static == false`)
+- For **normal XGo**, a bare `func name(...)` is a global function: `Static=false`, `Recv=nil`.
+- For **classfiles**, a bare `func name(...)` is an instance method: `Static=false`, `Recv` is non-nil and set by the class mechanism (`IsClass=true`).
+- `func T.Method(...)` is unambiguously a static method in both contexts. `Recv` holds `T` as a regular field entry.
+- `func .Method(...)` is the classfile shorthand for a static method on the owning class. `Recv` is non-nil but `len(Recv.List) == 0`, indicating "static on the implicit class type."
 
 ---
 
-## 4. Decision Table
-
-| Declaration form | Node | `Static` | `Recv` | `len(Recv.List)` |
-|---|---|---|---|---|
-| `func Foo(...)` | `FuncDecl` | `false` | `nil` | — |
-| `func (t T) Method(...)` | `FuncDecl` | `false` | non-nil | 1 |
-| `func T.Method(...)` | `FuncDecl` | `true` | non-nil | 1 |
-| `func .Method(...)` | `FuncDecl` | `true` | non-nil | 0 |
-| `var T.name V` | `GenDecl/VAR` | — | — | — |
-| `var .name V` | `GenDecl/VAR` | — | — | — |
-| `const T.name = ...` | `GenDecl/CONST` | — | — | — |
-| `const name = ...` (classfile) | `GenDecl/CONST` | — | — | — |
-
----
-
-## 5. `ValueSpec` Node
+## `ValueSpec`: Static Constant and Variable Representation
 
 ```go
 type ValueSpec struct {
@@ -163,46 +65,95 @@ type ValueSpec struct {
 }
 ```
 
-`HasStatic` is set to `true` by the parser whenever at least one identifier in `Names` carries a static qualifier — either a leading dot (`.name`) or an explicit type prefix (`T.name`). It is `false` for ordinary `var`/`const` declarations, including plain `const name = ...` inside a classfile where static semantics are implied by context rather than by the name's syntax.
+### Key Fields for Static Constants and Variables
+
+- **`HasStatic bool`**: set to `true` when at least one name in `Names` uses the `T.name` or `.name` static form. When `false`, all names are bare identifiers (global or instance members).
+- **`Names []*Ident`**: each `Ident` in the slice carries its parsed name. For a static name in `T.name` form the identifier encodes the qualifier; for `.name` form the identifier encodes the shorthand.
+
+> **Note:** A single `ValueSpec` may mix static and non-static names (e.g., `const T.A, B = 1, 2`). `HasStatic` signals that at least one name requires special handling; consumers must inspect each `Ident` individually to determine which names are static.
+
+### Field Values by Declaration Form
+
+#### `const` Declarations
+
+| Context    | Syntax            | `HasStatic` | `Names` entries        | Semantics       |
+|------------|-------------------|-------------|------------------------|-----------------|
+| Normal XGo | `const name = ...`    | `false` | `["name"]`             | Global constant |
+| Normal XGo | `const T.name = ...`  | `true`  | `["T.name"]`           | Static constant |
+| Classfile  | `const name = ...`    | `false` | `["name"]`             | Global constant |
+| Classfile  | `const T.name = ...`  | `true`  | `["T.name"]`           | Static constant |
+| Classfile  | `const .name = ...`   | `true`  | `[".name"]`            | Static constant |
+
+#### `var` Declarations
+
+| Context    | Syntax             | `HasStatic` | `Names` entries        | Semantics                    |
+|------------|--------------------|-------------|------------------------|------------------------------|
+| Normal XGo | `var name V = ...`     | `false` | `["name"]`             | Global variable              |
+| Normal XGo | `var T.name V = ...`   | `true`  | `["T.name"]`           | Static variable              |
+| Classfile  | `var name V = ...`     | `false` | `["name"]`             | Class (instance) member †    |
+| Classfile  | `var T.name V = ...`   | `true`  | `["T.name"]`           | Static variable              |
+| Classfile  | `var .name V = ...`    | `true`  | `[".name"]`            | Static variable              |
+
+† In classfiles, bare `var name` declares a class (instance) member. At most one top-level `var` block with bare names is permitted per classfile; a second such block is a compile-time error.
 
 ---
 
-## 6. Reference Resolution Rules
+## Summary: Static vs. Non-Static at a Glance
 
-### Outside a classfile
+| Kind    | Context    | Form       | `Static` / `HasStatic` | Semantics                   |
+|---------|------------|------------|------------------------|-----------------------------|
+| `func`  | Normal XGo | `name`     | `Static=false`         | Global function             |
+| `func`  | Normal XGo | `T.Method` | `Static=true`          | Static method               |
+| `func`  | Classfile  | `name`     | `Static=false`         | Instance method             |
+| `func`  | Classfile  | `T.Method` | `Static=true`          | Static method               |
+| `func`  | Classfile  | `.Method`  | `Static=true`          | Static method (shorthand)   |
+| `const` | Normal XGo | `name`     | `HasStatic=false`      | Global constant             |
+| `const` | Normal XGo | `T.name`   | `HasStatic=true`       | Static constant             |
+| `const` | Classfile  | `name`     | `HasStatic=false`      | Global constant             |
+| `const` | Classfile  | `T.name`   | `HasStatic=true`       | Static constant             |
+| `const` | Classfile  | `.name`    | `HasStatic=true`       | Static constant (shorthand) |
+| `var`   | Normal XGo | `name`     | `HasStatic=false`      | Global variable             |
+| `var`   | Normal XGo | `T.name`   | `HasStatic=true`       | Static variable             |
+| `var`   | Classfile  | `name`     | `HasStatic=false`      | Class (instance) member     |
+| `var`   | Classfile  | `T.name`   | `HasStatic=true`       | Static variable             |
+| `var`   | Classfile  | `.name`    | `HasStatic=true`       | Static variable (shorthand) |
 
-- `T.Method(...)` → look up static method `Method` on type `T`.
-- `T.name` → look up static variable or constant `name` on type `T`.
+---
 
-### Inside a classfile (or from a work class accessing its project class)
+## Disambiguation Rules for Consumers
 
-The type qualifier may be omitted entirely:
+When walking the AST, consumers can classify any declaration using the following rules:
 
-```go
-Method(arg1, arg2)  // equivalent to T.Method(arg1, arg2)
-name                // equivalent to T.name
+### For `FuncDecl`
+
+```
+if Static == false && Recv == nil         → global function (normal XGo)
+if Static == false && Recv != nil         → instance method (classfile, IsClass=true)
+if Static == true  && len(Recv.List) > 0  → static method with explicit type T
+if Static == true  && len(Recv.List) == 0 → static method via classfile shorthand (.Method)
 ```
 
-The compiler injects the enclosing classfile type during name resolution. This simplification is only valid in:
-1. The classfile that declares the static member.
-2. A *work class* accessing its corresponding *project class*.
+### For `ValueSpec` (in a `const` declaration)
+
+```
+if HasStatic == false → all names are global constants (both contexts)
+if HasStatic == true  → at least one name is a static constant;
+                        inspect each Ident for "T.name" or ".name" form
+```
+
+### For `ValueSpec` (in a `var` declaration)
+
+```
+if HasStatic == false, in normal XGo  → all names are global variables
+if HasStatic == false, in classfile   → all names are class (instance) members
+if HasStatic == true                  → at least one name is a static variable;
+                                        inspect each Ident for "T.name" or ".name" form
+```
 
 ---
 
-## 7. Design Rationale
+## Constraints and Compile-Time Errors
 
-### Why a non-nil empty `Recv` for `.Method`?
-
-A `nil` `Recv` is the established signal for a free function. Reusing it for `.Method` would require an additional flag. A non-nil but empty `FieldList` is unambiguous in existing Go AST traversal code and requires no changes to visitor interfaces — any visitor that already checks `Recv != nil` before inspecting `Recv.List` will handle this form safely.
-
-### Why `Static` on `FuncDecl` rather than a wrapper node?
-
-Static methods are syntactically close to instance methods; they share the same signature grammar, body representation, and documentation conventions. A single boolean flag on `FuncDecl` keeps the AST shallow and avoids duplicating all of `FuncDecl`'s fields in a separate node type.
-
-### Constants are always static
-
-In XGo classfiles, constants have no per-instance identity by definition. Marking them with a separate `Static` field would be redundant. The compiler treats all `const` declarations inside a classfile as static without additional AST annotation.
-
-### Why `HasStatic` on `ValueSpec` rather than inspecting each `Ident`?
-
-A caller would otherwise have to scan every name in `Names` looking for a leading `.` or a `T.` prefix to determine whether the spec declares any static member. `HasStatic` makes this O(1) and keeps the check at the spec level, consistent with how `FuncDecl.Static` works at the function level. It also provides a clear extension point: if a future spec mixes static and non-static names (currently not allowed, but conceivable), the per-`Ident` dot prefix still carries the ground truth while `HasStatic` serves as a fast summary flag.
+- **Classfile `var` block limit:** A classfile may contain at most one top-level `var` block whose names are bare (non-static) identifiers. Parsing a second such block is a compile-time error.
+- **`type` declarations:** `type` declarations are always global in both contexts. There is no `T.Name` or `.Name` syntax for types, and no static flag is needed on type nodes.
+- **Mixed `ValueSpec`:** A single `ValueSpec` may contain both static and non-static names. `HasStatic=true` does not imply that all names are static — only that at least one is. Semantic analysis must inspect individual `Ident` nodes.
