@@ -23,6 +23,8 @@ func T.Method(...)    // static method (explicit form)
 func .Method(...)     // static method (shorthand form)
 ```
 
+> **Syntax constraint:** The dot (`.`) in `T.name` and `.name` must immediately follow the identifier with no intervening whitespace. Forms such as `T .name` or `. name` are rejected as syntax errors at parse time.
+
 ### Referring to Static Members
 
 ```go
@@ -76,7 +78,7 @@ In both normal XGo and classfiles, a bare `name` (without a type qualifier) is a
 | Classfile  | `.name`    | Static variable                |
 | Classfile  | `name`     | Class (instance) member        |
 
-> **Classfile restriction:** A classfile may contain **at most one** top-level `var` block for bare `name` declarations (i.e., class members). A second or subsequent global `var` block without a type qualifier is a compile-time error.
+> **Classfile restriction:** A classfile may contain **at most one** top-level `var` block in total. All variable declarations — whether `T.name`, `.name`, or bare `name` — must appear within this single `var` block. A second or subsequent top-level `var` block is a **parse-time** error.
 
 ---
 
@@ -101,4 +103,4 @@ In both normal XGo and classfiles, a bare `name` (without a type qualifier) is a
 | `var`   | Static variable     | Global variable    | Static variable     | Static variable    | Class (instance) member †   |
 | `func`  | Static method       | Global function    | Static method       | Static method      | Instance method              |
 
-† A classfile may only have one top-level `var` block for bare `name` (class member) declarations.
+† A classfile may only have one top-level `var` block in total; all `var` declarations (`T.name`, `.name`, and bare `name`) must appear within it.
