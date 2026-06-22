@@ -34,6 +34,7 @@ This expands to underlying type `int` and generates:
 
 ```go
 type Weekday int
+
 const (
     Sunday    Weekday = iota
     Monday
