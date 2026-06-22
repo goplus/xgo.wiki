@@ -59,6 +59,7 @@ type ValueSpec struct {
     Doc       *CommentGroup // associated documentation; or nil
     Names     []*Ident      // value names (len >= 1)
     Type      Expr          // value type; or nil
+    Tag       *BasicLit     // classfile field tag; or nil
     Values    []Expr        // initial values; or nil
     Comment   *CommentGroup // line comments; or nil
     HasStatic bool          // true if any name is in ".name" or "T.name" form
