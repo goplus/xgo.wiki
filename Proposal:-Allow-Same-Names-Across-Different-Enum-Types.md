@@ -34,7 +34,6 @@ This expands to underlying type `int` and generates:
 
 ```go
 type Weekday int
-
 const (
     Sunday    Weekday = iota
     Monday
@@ -88,8 +87,7 @@ Two or more enum type declarations in the same package may declare constants wit
 1. If a name `N` is declared in multiple enum types and all declarations assign the same constant value `V`, the declarations are merged: `N` is emitted once as an untyped constant with value `V`, and each enum type gains a typed alias for `N`.
 2. If a name `N` is declared in multiple enum types but with **different** underlying values, it is a compile-time error.
 3. Within a single enum type, all constant names must remain unique.
-4. **The shared constant's value must be untyped.** If any declaration of `N` evaluates to a typed constant (e.g. `uint32(0)`), sharing is not permitted and it is a compile-time error.
-5. **No `iota` anywhere in a participating enum type.** If an enum type contains any name whose value is derived from `iota` — including names other than the shared one — that enum type is ineligible for name sharing entirely, and declaring a name that matches another enum type is a compile-time error.
+4. **The shared constant's value must be of kind `int` or `string`.** Values of any other kind (e.g. `float64`, `complex128`, `bool`) are not permitted as shared enum constants and result in a compile-time error.
 
 ### Legality examples
 
@@ -121,35 +119,17 @@ type MonthlyRepeatOnDay const (
 )
 ```
 
-**Illegal** — the shared constant's value is typed, not untyped:
+**Illegal** — the shared constant's value is not of kind `int` or `string`:
 
 ```go
 type Foo const (
-    None = uint32(0)  // typed constant — cannot be shared
-    Bar  = uint32(1)
+    None = false   // bool — cannot be shared
+    Bar  = true
 )
 
 type Baz const (
-    None = uint32(0)  // error: shared constant "None" must have an untyped value
-    Qux  = uint32(2)
-)
-```
-
-**Illegal** — a participating enum type uses `iota` (even on a non-shared name):
-
-```go
-type Direction const (
-    None  = 0     // would-be shared name
-    North = iota  // iota present in this type → entire type is ineligible for sharing
-    South
-    East
-    West
-)
-
-type Priority const (
-    None = 0  // error: "Direction" uses iota and cannot participate in name sharing
-    Low  = 1
-    High = 2
+    None = false   // error: shared constant "None" must be of kind int or string
+    Qux  = true
 )
 ```
 
@@ -222,7 +202,6 @@ When no name is shared across enum types, nothing changes from the existing beha
 
 ```go
 type Weekday int
-
 const (
     Sunday    Weekday = iota
     Monday
@@ -275,13 +254,13 @@ const (
 )
 ```
 
-Note: if either `Direction` or `Priority` used `iota` anywhere in its body, the shared declaration of `None` would be a compile-time error.
+Note: `iota` is permitted in enum types that participate in name sharing, as long as the shared constant's value evaluates to an `int` or `string`.
 
 ## Semantics
 
 ### Type safety
 
-`None` being an untyped constant means it is assignable to any enum type whose underlying type is compatible, just like an untyped numeric or string literal. However, the two enum types themselves remain distinct named types and are **not** mutually assignable:
+`None` being emitted as an untyped constant means it is assignable to any enum type whose underlying type is compatible, just like an untyped numeric or string literal. However, the two enum types themselves remain distinct named types and are **not** mutually assignable:
 
 ```go
 var r RepeatMode        = None  // OK: untyped "" is assignable to RepeatMode
@@ -302,25 +281,18 @@ Different underlying values:
     cannot redeclare with value "no repeat" (MonthlyRepeatOnDay)
 ```
 
-Typed (non-untyped) shared value:
+Value kind is not `int` or `string`:
 
 ```
-./example.xgo:5:5: enum constant "None" has a typed value (uint32); shared enum constants must be untyped
-```
-
-`iota` present in a participating enum type:
-
-```
-./example.xgo:12:5: enum constant "None" conflicts with "Direction": "Direction" uses iota and cannot participate in name sharing
+./example.xgo:5:5: enum constant "None" has value of kind bool; shared enum constants must be of kind int or string
 ```
 
 ## Implementation Notes
 
 - During enum expansion, the compiler maintains a package-level registry mapping each constant name to its `(value, originating enum type)`.
-- When a name is encountered again in a subsequent enum type, the compiler performs three checks in order:
-  1. **`iota` check** — if the current enum type contains any `iota`-derived value anywhere in its body, reject the shared declaration immediately.
-  2. **Untyped check** — if the constant's value evaluates to a typed constant (e.g. `uint32(0)`), reject it.
-  3. **Value match check** — if the value differs from the previously registered value for that name, reject it.
+- When a name is encountered again in a subsequent enum type, the compiler performs two checks in order:
+  1. **Kind check** — if the constant's value is not of kind `int` or `string`, reject it.
+  2. **Value match check** — if the value differs from the previously registered value for that name, reject it.
 - If all checks pass, the name is already emitted as an untyped constant; skip re-emission and proceed.
 - The key insight is that emitting shared names as **untyped constants** (rather than typed to the first declaring enum) gives them natural assignability to all compatible enum types without any special compiler magic at use sites.
 
@@ -332,4 +304,4 @@ Typed (non-untyped) shared value:
 
 ## Conclusion
 
-Allowing multiple enum types to share the same constant name when the underlying values are identical removes a common friction point in domain modeling. The rule is minimal: same name + same untyped value + no `iota` anywhere in either participating type is allowed; any deviation is a compile-time error. The implementation is straightforward — emit the shared name as a single untyped constant — and full type safety is preserved because the enum types themselves remain distinct named types.
+Allowing multiple enum types to share the same constant name when the underlying values are identical removes a common friction point in domain modeling. The rule is minimal: same name + same value + value kind must be `int` or `string`; any deviation is a compile-time error. The implementation is straightforward — emit the shared name as a single untyped constant — and full type safety is preserved because the enum types themselves remain distinct named types.
