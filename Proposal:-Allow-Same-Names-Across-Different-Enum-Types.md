@@ -34,6 +34,7 @@ This expands to underlying type `int` and generates:
 
 ```go
 type Weekday int
+
 const (
     Sunday    Weekday = iota
     Monday
@@ -197,23 +198,6 @@ const (
 ```
 
 The shared name `None` is emitted as a single untyped string constant. Each participating enum type also gets a renamed typed constant (`_None_1`, `_None_2`, …) at the original position within its own `const` block, allowing reflection-based tooling (e.g. auto-generated `String()` methods) to associate the value with the name `"None"` inside each type's value set. The renamed constants are unexported and not intended for direct use.
-
-### No-sharing case (baseline, for reference)
-
-When no name is shared across enum types, nothing changes from the existing behavior. Each constant is emitted with its own typed declaration:
-
-```go
-type Weekday int
-const (
-    Sunday    Weekday = iota
-    Monday
-    Tuesday
-    Wednesday
-    Thursday
-    Friday
-    Saturday
-)
-```
 
 ### Integer enum with shared sentinel (`iota`-based)
 
