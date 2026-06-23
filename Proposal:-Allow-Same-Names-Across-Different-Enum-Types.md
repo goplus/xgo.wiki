@@ -213,48 +213,56 @@ const (
 )
 ```
 
-### Integer enum with shared sentinel (no `iota`)
+### Integer enum with shared sentinel (`iota`-based)
 
-When all values are explicit (no `iota`), integer enums can also share a name:
+The shared name itself may also be `iota`-based, as long as it evaluates to the same `int` value in all participating types. When `None` is the first entry in each enum, it evaluates to `0` in both, so sharing is valid. The two types may differ in their explicit underlying type annotation (e.g. `uint8(iota)` vs plain `iota`):
 
 ```go
 type Direction const (
-    None  = 0
-    North = 1
-    South = 2
-    East  = 3
-    West  = 4
+    None  = uint8(iota)  // 0
+    North                // 1
+    South                // 2
+    East                 // 3
+    West                 // 4
 )
 
 type Priority const (
-    None = 0
-    Low  = 1
-    High = 2
+    None = iota  // 0
+    Low          // 1
+    High         // 2
 )
+
+var d Direction = None
+var p Priority = None
+
+echo d, p
 ```
 
 generates:
 
 ```go
-type Direction int
+type Direction uint8
 type Priority int
 
 const None = 0   // untyped integer constant; assignable to both Direction and Priority
 
 const (
-    North Direction = 1
-    South Direction = 2
-    East  Direction = 3
-    West  Direction = 4
+    North Direction = iota + 1  // 1
+    South                       // 2
+    East                        // 3
+    West                        // 4
 )
 
 const (
-    Low  Priority = 1
-    High Priority = 2
+    Low  Priority = iota + 1  // 1
+    High                      // 2
 )
-```
 
-Note: `iota` is permitted in enum types that participate in name sharing, as long as the shared constant's value evaluates to an `int` or `string`.
+var d Direction = None
+var p Priority = None
+
+fmt.Println(d, p)
+```
 
 ## Semantics
 
