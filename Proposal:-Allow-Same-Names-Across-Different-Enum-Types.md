@@ -170,9 +170,10 @@ generates:
 type RepeatMode string
 type MonthlyRepeatOnDay string
 
-const None = ""   // untyped string constant; usable as both RepeatMode and MonthlyRepeatOnDay
+const None = ""  // untyped string constant; usable as both RepeatMode and MonthlyRepeatOnDay
 
 const (
+    _None_1 RepeatMode = ""
     Once    RepeatMode = "Once"
     Daily   RepeatMode = "Daily"
     Weekly  RepeatMode = "Weekly"
@@ -181,6 +182,7 @@ const (
 )
 
 const (
+    _None_2    MonthlyRepeatOnDay = ""
     Sunday     MonthlyRepeatOnDay = "Sunday"
     Monday     MonthlyRepeatOnDay = "Monday"
     Tuesday    MonthlyRepeatOnDay = "Tuesday"
@@ -194,7 +196,7 @@ const (
 )
 ```
 
-Because `None` is an untyped string constant with value `""`, it is assignable to both `RepeatMode` and `MonthlyRepeatOnDay` variables without any explicit conversion, exactly as if each type had declared it directly.
+The shared name `None` is emitted as a single untyped string constant. Each participating enum type also gets a renamed typed constant (`_None_1`, `_None_2`, …) at the original position within its own `const` block, allowing reflection-based tooling (e.g. auto-generated `String()` methods) to associate the value with the name `"None"` inside each type's value set. The renamed constants are unexported and not intended for direct use.
 
 ### No-sharing case (baseline, for reference)
 
@@ -244,18 +246,20 @@ generates:
 type Direction uint8
 type Priority int
 
-const None = 0   // untyped integer constant; assignable to both Direction and Priority
+const None = 0  // untyped integer constant; assignable to both Direction and Priority
 
 const (
-    North Direction = iota + 1  // 1
-    South                       // 2
-    East                        // 3
-    West                        // 4
+    _None_1 Direction = uint8(iota)  // 0
+    North                            // 1
+    South                            // 2
+    East                             // 3
+    West                             // 4
 )
 
 const (
-    Low  Priority = iota + 1  // 1
-    High                      // 2
+    _None_2 Priority = iota  // 0
+    Low                      // 1
+    High                     // 2
 )
 
 var d Direction = None
