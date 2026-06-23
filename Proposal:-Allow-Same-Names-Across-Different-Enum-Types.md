@@ -284,30 +284,6 @@ r = m                            // compile error: cannot use MonthlyRepeatOnDay
 
 `None` is a single package-level identifier. There is no ambiguity: it resolves to the untyped constant `""` (or `0`, etc.) regardless of which enum type is expected in context. Type checking then validates the assignment against the target type as usual.
 
-## Error Messages
-
-Different underlying values:
-
-```
-./example.xgo:8:5: enum constant "None" already declared with value "none" (RepeatMode);
-    cannot redeclare with value "no repeat" (MonthlyRepeatOnDay)
-```
-
-Value kind is not `int` or `string`:
-
-```
-./example.xgo:5:5: enum constant "None" has value of kind bool; shared enum constants must be of kind int or string
-```
-
-## Implementation Notes
-
-- During enum expansion, the compiler maintains a package-level registry mapping each constant name to its `(value, originating enum type)`.
-- When a name is encountered again in a subsequent enum type, the compiler performs two checks in order:
-  1. **Kind check** — if the constant's value is not of kind `int` or `string`, reject it.
-  2. **Value match check** — if the value differs from the previously registered value for that name, reject it.
-- If all checks pass, the name is already emitted as an untyped constant; skip re-emission and proceed.
-- The key insight is that emitting shared names as **untyped constants** (rather than typed to the first declaring enum) gives them natural assignability to all compatible enum types without any special compiler magic at use sites.
-
 ## Open Questions
 
 1. **`String()` / value-to-name converters.** If XGo auto-generates `String()` methods or reverse-lookup tables for enum types, each type's converter should return its own type-local name (`"None"`) regardless of the shared underlying value. This is straightforward since converters are per-type.
