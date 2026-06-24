@@ -1,3 +1,5 @@
+## What Is a Class Framework?
+
 A **class framework** in XGo is a reusable application skeleton that defines the structure of a program through two roles:
 
 - A **project class** — the singleton root of the application. There is exactly one per project.
@@ -42,7 +44,7 @@ If `-embed` is set, the project class struct also gets one field per work class 
 - Top-level code in the **project classfile** is compiled into `MainEntry()`.
 - Top-level code in each **work classfile** is compiled into `Main()`.
 
-If the framework's ProtocolType specifies a non-default `Main` signature (e.g. `Main(ctx *Context)`), the compiler generates the work class `Main` with that exact signature, and automatically inserts a call to the base class `Main` before the user code runs. The same applies to `MainEntry`.
+The compiler automatically inserts a call to the base class `Main` (or `MainEntry`) before the user code runs, whenever the base type itself implements that entry function. This happens unconditionally — it is not triggered by having a custom signature. The `ProtocolType` interface serves a separate purpose: it defines the expected signature of `Main` so that the compiler can generate the correct method prototype for the work class.
 
 ### 3. A synthesized project `Main`
 
