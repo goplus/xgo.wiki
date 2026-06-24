@@ -66,7 +66,7 @@ func main() {
 
 ## The Template Recv Method
 
-The **Template Recv Method** is the hook the framework author writes to receive control after the compiler has assembled everything. It is a Go function whose name follows the convention `XGot_<BaseType>_Main` (or `Gopt_<BaseType>_Main`).
+The **[Template Recv Method](https://github.com/goplus/xgo/blob/main/doc/template-recv-method.md)** is the hook the framework author writes to receive control after the compiler has assembled everything. It is a Go function whose name follows the convention `XGot_<BaseType>_Main` (or `Gopt_<BaseType>_Main`).
 
 Its signature encodes the framework's structural contract:
 
@@ -311,11 +311,11 @@ This declares:
 #### Example project
 
 ```
-myserver_mcp.gox    // MCP server entry
-files_res.gox       // resource: file listing
-search_tool.gox     // tool: search
-summarize_tool.gox  // tool: summarize
-greet_prompt.gox    // prompt: greeting template
+MyServer_mcp.gox    // MCP server entry
+Files_res.gox       // resource: file listing
+Search_tool.gox     // tool: search
+Summarize_tool.gox  // tool: summarize
+Greet_prompt.gox    // prompt: greeting template
 ```
 
 #### Generated Go code
