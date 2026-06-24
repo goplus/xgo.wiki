@@ -1,6 +1,3 @@
-XGo Class Framework
-=====
-
 > *"Don't define a language for specific domain. Abstract domain knowledge for it."*
 > — XGo Design Philosophy
 
