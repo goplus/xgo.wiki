@@ -1,48 +1,90 @@
-An XGo class framework project typically consists of one **project class** and one or more **work classes**. The framework is configured via a `gox.mod` file that declares how classfiles map to base types, and how the compiler should wire them together at build time.
+A **class framework** in XGo is a reusable application skeleton that defines the structure of a program through two roles:
+
+- A **project class** — the singleton root of the application. There is exactly one per project.
+- One or more **work class** kinds — the units of work the application is composed of. A project typically has multiple instances of these.
+
+The framework author writes the scaffolding (base types, lifecycle orchestration, resource management) in plain Go. The application developer fills in the classfiles — lightweight XGo source files that contain only the domain-specific logic. The XGo compiler handles all the wiring automatically.
 
 ---
 
-## Core Concepts
+## The `gox.mod` File
 
-### Project Class
-
-The **project class** is the entry point of a classframework application. It is declared in the `gox.mod` file using the `project` directive. XGo compiles any top-level (global) code in the project classfile into a `MainEntry` function, which serves as the application entry point.
-
-### Work Class
-
-**Work classes** implement the units of functionality (e.g., sprites, commands, HTTP handlers, MCP tools). They are declared in `gox.mod` using `class` directives. Top-level code in a work classfile is compiled into a `Main` function. Work classes may optionally be auto-embedded into the project class.
-
-### Template Recv Method
-
-The framework wires the project class to its work classes through a **Template Recv Method** — a specially named Go function (prefixed `XGot_` or `Gopt_`) that the XGo compiler recognizes and uses to synthesize the project class's `Main` method. This function receives the project class instance (satisfying some interface) and all work class instances (satisfying another interface or grouped by type).
-
----
-
-## `gox.mod` Directives
+Every class framework ships a `gox.mod` file that tells the XGo compiler how to interpret classfiles in a project. It uses two directives:
 
 ```
 project <filePattern> <BaseType> <importPath> [extraImports...]
-class [-embed] [-prefix=<prefix>] <filePattern> <BaseType> [ProtocolType]
+class   [flags] <filePattern> <BaseType> [ProtocolType]
 ```
 
-| Field | Description |
+The `project` directive registers the project classfile pattern and its base type. The `class` directive (which may appear multiple times) registers work classfile patterns. Optional flags modify how the compiler processes a class kind:
+
+| Flag | Effect |
 |---|---|
-| `filePattern` | Glob pattern matching the classfile names (e.g., `main.spx`, `*_cmd.gox`) |
-| `BaseType` | The Go type (from the framework package) that the class automatically embeds |
-| `importPath` | Go import path providing the base types |
-| `-embed` | Auto-embeds work class instances as fields in the project class |
-| `-prefix=<prefix>` | Prepends a prefix to the generated work class type name |
-| `ProtocolType` | (for multi-kind work classes) The interface protocol identifying this class category |
+| `-embed` | Auto-declare each work class instance as a named field on the project class struct |
+| `-prefix=<P>` | Prepend `P` to the generated type name of every work class in this kind |
+
+When a framework defines **multiple work class kinds**, each `class` directive carries a `ProtocolType` argument — an interface that identifies instances of that kind. The compiler uses this to route instances into the correct parameter of the Template Recv Method (see below).
+
+---
+
+## What the Compiler Generates
+
+Given the `gox.mod` declarations and the user's classfiles, the XGo compiler automatically produces:
+
+### 1. A struct type for each classfile
+
+Each project classfile becomes a struct that embeds the declared `BaseType`. Each work classfile becomes a struct that embeds its own `BaseType` and holds a pointer back to the project class instance.
+
+If `-embed` is set, the project class struct also gets one field per work class instance, named after the work class type.
+
+### 2. Entry functions
+
+- Top-level code in the **project classfile** is compiled into `MainEntry()`.
+- Top-level code in each **work classfile** is compiled into `Main()`.
+
+If the framework's ProtocolType specifies a non-default `Main` signature (e.g. `Main(ctx *Context)`), the compiler generates the work class `Main` with that exact signature, and automatically inserts a call to the base class `Main` before the user code runs. The same applies to `MainEntry`.
+
+### 3. A synthesized project `Main`
+
+The compiler synthesizes a `Main` method on the project class. It:
+
+1. Instantiates all work class objects.
+2. Initialises the `-embed` fields on the project class (if applicable).
+3. Calls the framework's **Template Recv Method**, passing in the project instance and all work class instances.
+
+### 4. A global entry point
+
+```go
+func main() {
+    new(ProjectClass).Main()
+}
+```
+
+---
+
+## The Template Recv Method
+
+The **Template Recv Method** is the hook the framework author writes to receive control after the compiler has assembled everything. It is a Go function whose name follows the convention `XGot_<BaseType>_Main` (or `Gopt_<BaseType>_Main`).
+
+Its signature encodes the framework's structural contract:
+
+```go
+// Single work class kind — variadic
+func XGot_Game_Main(app Gamer, sprites ...Sprite)
+
+// Multiple work class kinds — one slice per kind
+func Gopt_MCPApp_Main(app iAppProto, resources []ResourceProto, tools []ToolProto, prompts []PromptProto)
+```
+
+The compiler reads this signature to know how many kinds of work classes exist, and how to group instances when calling the method. The framework implementation of this function handles the rest: setting up the runtime, loading resources, calling each work class's `Main`, and so on.
 
 ---
 
 ## Examples
 
-### 1. spx — 2D Game Engine
+### spx — 2D Game Engine
 
-**Repository:** `github.com/goplus/spx`
-
-#### `gox.mod`
+`github.com/goplus/spx`
 
 ```go.mod
 xgo 1.7
@@ -52,84 +94,21 @@ project main.spx Game github.com/goplus/spx/v2 math
 class -embed *.spx SpriteImpl
 ```
 
-#### Semantics
+A game has one `main.spx` (the game loop) and any number of sprite files. The `-embed` flag means each sprite type becomes a named field on `Game`, so `Game.Bullet`, `Game.Enemy`, etc. are accessible directly.
 
-- `main.spx` is the **project classfile**; its class automatically embeds `spx.Game`.
-- All other `*.spx` files are **work classfiles**; each embeds `spx.SpriteImpl`.
-- The `-embed` flag causes the XGo compiler to auto-embed each work class instance as a field in the project class.
-
-#### Example Project Structure
-
-```
-main.spx        // Game entry
-Bullet.spx      // Bullet sprite
-Enemy.spx       // Enemy sprite
-MyAircraft.spx  // Player sprite
-```
-
-#### Generated Go Code (simplified)
-
-```go
-// main.spx → project class
-
-type Game struct {
-    spx.Game           // embedded base
-    Bullet     *Bullet
-    Enemy      *Enemy
-    MyAircraft *MyAircraft
-}
-
-func (this *Game) MainEntry() { ... }
-
-func (this *Game) Main() {
-    // synthesized by XGo compiler
-    bullet     := new(Bullet)
-    enemy      := new(Enemy)
-    myAircraft := new(MyAircraft)
-    spx.XGot_Game_Main(this, bullet, enemy, myAircraft)
-}
-
-// Bullet.spx → work class
-
-type Bullet struct {
-    spx.SpriteImpl
-    *Game
-}
-
-func (this *Bullet) Main() { ... }
-
-// (Enemy and MyAircraft follow the same pattern)
-
-// Global entry
-
-func main() {
-    new(Game).Main()
-}
-```
-
-#### Template Recv Method
+The Template Recv Method:
 
 ```go
 func XGot_Game_Main(game Gamer, sprites ...Sprite)
 ```
 
-- `Gamer` — interface satisfied by the project class (`*Game`).
-- `Sprite` — interface satisfied by every work class (`*Bullet`, `*Enemy`, `*MyAircraft`).
-
-The XGo compiler synthesizes `(*Game).Main` to:
-1. Instantiate all work classes.
-2. Initialize the `-embed` fields on the project class.
-3. Call `XGot_Game_Main(this, bullet, enemy, myAircraft)`.
-
-The framework's `XGot_Game_Main` implementation then loads resources and calls each sprite's `Main` function.
+Single variadic parameter — all sprite instances are passed together. The engine then calls each sprite's `Main` concurrently to run their behaviour loops.
 
 ---
 
-### 2. cobra — CLI Tool Framework
+### cobra — CLI Tool Framework
 
-**Repository:** `github.com/goplus/cobra`
-
-#### `gox.mod`
+`github.com/goplus/cobra`
 
 ```go.mod
 xgo 1.7
@@ -139,51 +118,29 @@ project *_app.gox App github.com/goplus/cobra/xcmd
 class -prefix=Cmd_ *_cmd.gox Command
 ```
 
-#### Semantics
+Each subcommand lives in a `*_cmd.gox` file. The `-prefix=Cmd_` flag avoids type name collisions: `run_cmd.gox` generates type `Cmd_run`, not `run`.
 
-- `*_app.gox` — project classfile; embeds `xcmd.App`.
-- `*_cmd.gox` — work classfiles; each embeds `xcmd.Command`. The `-prefix=Cmd_` option prepends `Cmd_` to each generated type name (e.g., `run_cmd.gox` → type `Cmd_run`).
+The framework defines a non-default work class `Main` signature:
 
-#### Template Recv Method
+```go
+type iCommandProto interface {
+    Main(fname string)
+}
+```
+
+So the compiler generates each subcommand's `Main` as `Main(fname string)`, and prepends a call to `this.Command.Main(fname)` automatically — no boilerplate for the user to write.
+
+Template Recv Method:
 
 ```go
 func XGot_App_Main(app iAppProto, cmds ...iCommandProto)
 ```
 
-#### Custom `Main` Signature for Work Classes
-
-`iCommandProto` specifies a non-default signature for the work class `Main` function:
-
-```go
-type iCommandProto interface {
-    ...
-    Main(fname string)
-}
-```
-
-The XGo compiler recognizes this and generates the work class `Main` with the matching signature, including an automatic call to the base class `Main`:
-
-```go
-type Cmd_run struct {
-    xcmd.Command
-    *xcmd.App
-}
-
-func (this *Cmd_run) Main(_xgo_arg0 string) {
-    this.Command.Main(_xgo_arg0) // base class call, synthesized by compiler
-    ...                          // user code
-}
-```
-
-The same mechanism applies to the project class `MainEntry`: when the framework defines a custom `MainEntry` signature, the compiler synthesizes the base class call automatically.
-
 ---
 
-### 3. yap — Web Development Framework
+### yap — Web Framework
 
-**Repository:** `github.com/goplus/yap`
-
-#### `gox.mod`
+`github.com/goplus/yap`
 
 ```go.mod
 xgo 1.7
@@ -193,30 +150,17 @@ project *.yap AppV2 github.com/goplus/yap
 class *.yap Handler
 ```
 
-#### Template Recv Method
+Handlers have a `Main(ctx *Context)` signature specified by the framework, so each handler automatically receives the request context. The Template Recv Method:
 
 ```go
 func XGot_AppV2_Main(app AppType, handlers ...iHandlerProto)
 ```
 
-#### Custom `Main` Signature for Work Classes
-
-```go
-type iHandlerProto interface {
-    ...
-    Main(ctx *Context)
-}
-```
-
-Each handler work class has its `Main` function synthesized with the `*Context` parameter, following the same pattern as cobra.
-
 ---
 
-### 4. mcp — MCP Server Framework
+### mcp — MCP Server Framework
 
-**Repository:** `github.com/goplus/mcp`
-
-#### `gox.mod`
+`github.com/goplus/mcp`
 
 ```go.mod
 xgo 1.7
@@ -228,20 +172,7 @@ class *_tool.gox   ToolApp     ToolProto
 class *_prompt.gox PromptApp   PromptProto
 ```
 
-#### Semantics
-
-- `*_mcp.gox` — project classfile; embeds `server.MCPApp`.
-- Three categories of work classfile, distinguished by filename suffix and protocol type:
-
-| Suffix | Base Type | Protocol |
-|---|---|---|
-| `*_res.gox` | `server.ResourceApp` | `ResourceProto` |
-| `*_tool.gox` | `server.ToolApp` | `ToolProto` |
-| `*_prompt.gox` | `server.PromptApp` | `PromptProto` |
-
-When multiple `class` directives appear, each carries an extra **ProtocolType** argument. The XGo compiler uses this to group work class instances by kind.
-
-#### Template Recv Method
+This framework introduces **multiple work class kinds**. Three `class` directives register three file patterns, each with its own base type and protocol interface. The compiler groups instances by protocol and passes them as separate slices:
 
 ```go
 func Gopt_MCPApp_Main(
@@ -252,25 +183,16 @@ func Gopt_MCPApp_Main(
 )
 ```
 
-Unlike the single variadic parameter used in `spx`, `cobra`, and `yap`, this method accepts **three separate slices**, one per work class category. The XGo compiler collects work class instances by their declared protocol type and passes them into the corresponding slice arguments.
+This is the key structural difference from the single-variadic pattern used by `spx`, `cobra`, and `yap`: when a framework needs to distinguish between kinds of work classes at runtime, it declares multiple `class` directives and uses typed slices in the Template Recv Method instead of a single variadic.
 
 ---
 
-## Summary Comparison
+## Framework Design Patterns
 
-| Framework | Project Pattern | Work Pattern(s) | Work Class Modifier | Main Grouping |
-|---|---|---|---|---|
-| **spx** | `main.spx` | `*.spx` | `-embed` | Single variadic |
-| **cobra** | `*_app.gox` | `*_cmd.gox` | `-prefix=Cmd_` | Single variadic |
-| **yap** | `*.yap` | `*.yap` | — | Single variadic |
-| **mcp** | `*_mcp.gox` | `*_res.gox`, `*_tool.gox`, `*_prompt.gox` | Protocol types | Three typed slices |
-
----
-
-## Compiler Behavior Summary
-
-1. **Type synthesis** — For each classfile, the compiler generates a struct type embedding the declared base type, plus a pointer to the project class.
-2. **`Main` / `MainEntry` synthesis** — The compiler generates the entry functions, forwarding to the base class when the framework specifies a custom interface signature.
-3. **Embedding** — When `-embed` is set, each work class instance is stored as a named field on the project class struct.
-4. **Prefix** — When `-prefix=<P>` is set, the generated type name is `P + <classfile stem>`.
-5. **Template Recv Method dispatch** — The compiler synthesizes the project class `Main` to instantiate all work classes and call the framework-provided `XGot_`/`Gopt_` function, grouping instances by protocol type when multiple `class` directives are present.
+| Concern | Mechanism |
+|---|---|
+| Grouping all work classes together | Single variadic parameter in Template Recv Method |
+| Distinguishing work class kinds | Multiple `class` directives + `ProtocolType` + typed slice parameters |
+| Accessing work instances from the project class | `-embed` flag |
+| Avoiding type name collisions | `-prefix=<P>` flag |
+| Customising `Main` / `MainEntry` signature | Framework defines interface with the desired signature; compiler synthesises the call |
