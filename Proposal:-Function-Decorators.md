@@ -105,25 +105,21 @@ Key points:
 func Foo(arg1 ArgT1) (ret1 RetT1) { ... }
 ```
 
-Expands to (innermost first):
+Expands to (innermost first, closures nested inline):
 
 ```go
 func _xgo_Foo(arg1 ArgT1) (ret1 RetT1) { ... }
 
-func _xgo_Log_Foo(arg1 ArgT1) (ret1 RetT1) {
-    Retry(3, func() {
-        ret1 = _xgo_Foo(arg1)
-    })
-}
-
 func Foo(arg1 ArgT1) (ret1 RetT1) {
     Log(func() {
-        ret1 = _xgo_Log_Foo(arg1)
+        Retry(3, func() {
+            ret1 = _xgo_Foo(arg1)
+        })
     })
 }
 ```
 
-The internal rename scheme for intermediate layers is an implementation detail; the only guaranteed public name is `Foo`.
+Only two functions are generated: the renamed original `_xgo_Foo` and the public wrapper `Foo`. Decorators are applied bottom-up by nesting closures, with no intermediate functions.
 
 ---
 
