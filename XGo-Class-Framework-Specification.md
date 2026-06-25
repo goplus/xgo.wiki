@@ -248,15 +248,10 @@ func XGot_App_Main(app iAppProto, cmds ...iCommandProto)
 ```go.mod
 xgo 1.7
 
-project *.yap AppV2 github.com/goplus/yap
+project main.yap AppV2 github.com/goplus/yap
 
 class *.yap Handler
 ```
-
-This declares:
-
-- `*.yap` is both the project classfile pattern and the work classfile pattern (the compiler distinguishes them by filename; typically only one file matches the project role).
-- The project class embeds `yap.AppV2`; each handler work class embeds `yap.Handler`.
 
 #### Custom `Main` signature
 
