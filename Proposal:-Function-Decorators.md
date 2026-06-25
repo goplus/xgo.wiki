@@ -386,9 +386,9 @@ A decorator is represented in the XGo AST as a list of `DecoratorSpec` nodes att
 
 ```go
 type DecoratorSpec struct {
+    At      token.Pos   // position of '@'
     Name    *Ident      // decorator function name
     Args    []Expr      // arguments (may be empty)
-    At      token.Pos   // position of '@'
 }
 
 type FuncDecl struct {
