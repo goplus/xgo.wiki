@@ -39,6 +39,8 @@ func Foo(...) (...) { ... }
 
 This is equivalent to applying `@decoratorB(x)` first, then `@decoratorA` around the result.
 
+In XGo, function calls encourage lowercase-initial names as an alternative to uppercase. For example, `Foo(arg1, arg2)` and `foo(arg1, arg2)` are equivalent at the call site. This convention applies to decorators as well — `@Retry(3)` and `@retry(3)` are interchangeable. The examples in this proposal use lowercase decorator references.
+
 ---
 
 ## Decorator Function Signature
@@ -66,7 +68,7 @@ Given:
 ```go
 func Retry(times int, fn func()) { ... }
 
-@Retry(3)
+@retry(3)
 func Foo(arg1 ArgT1, arg2 ArgT2, ...) (ret1 RetT1, ret2 RetT2, ...) {
     // original body
 }
@@ -98,8 +100,8 @@ Key points:
 ### Stacked Decorators
 
 ```go
-@Log
-@Retry(3)
+@log
+@retry(3)
 func Foo(arg1 ArgT1) (ret1 RetT1) { ... }
 ```
 
@@ -168,7 +170,7 @@ func Retry(times int, fn func()) {
 }
 
 // User code
-@Retry(3)
+@retry(3)
 func FetchData(url string) (data []byte, err error) {
     data, err = http.Get(url)
     return
@@ -199,7 +201,7 @@ func Log(fn func()) {
     log.Println("exiting")
 }
 
-@Log
+@log
 func Process(input string) string {
     return strings.ToUpper(input)
 }
@@ -235,7 +237,7 @@ func OnMainThread(fn func()) {
 Users can then write in their classfile:
 
 ```go
-@OnMainThread
+@onMainThread
 func UpdateScore(delta int) {
     score += delta
 }
@@ -328,4 +330,3 @@ The following restrictions apply in this initial proposal:
 | Runtime overhead | None from decoration mechanism itself |
 
 Function decorators give XGo a clean, expressive way to apply cross-cutting concerns while remaining fully transparent to the Go type system and toolchain. The generated code is idiomatic Go, inspectable, and debuggable without any special tooling.
-
