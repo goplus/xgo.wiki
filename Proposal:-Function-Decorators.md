@@ -7,9 +7,9 @@ This proposal introduces **function decorators** to XGo — a syntactic mechanis
 Many common cross-cutting concerns — retry logic, logging, timing, access control, transaction management — are currently expressed in XGo (and Go) through manual wrapping or code duplication. For example:
 
 ```go
-func Foo(arg1 ArgT1, arg2 ArgT2) (ret1 RetT1, ret2 RetT2) {
+func Foo(arg1 ArgT1, arg2 ArgT2, ...) (ret1 RetT1, ret2 RetT2, ...) {
     Retry(3, func() {
-        ret1, ret2 = _actualFoo(arg1, arg2)
+        ret1, ret2, ... = _actualFoo(arg1, arg2, ...)
     })
 }
 ```
@@ -67,7 +67,7 @@ Given:
 func Retry(times int, fn func()) { ... }
 
 @Retry(3)
-func Foo(arg1 ArgT1, arg2 ArgT2) (ret1 RetT1, ret2 RetT2) {
+func Foo(arg1 ArgT1, arg2 ArgT2, ...) (ret1 RetT1, ret2 RetT2, ...) {
     // original body
 }
 ```
@@ -76,14 +76,14 @@ The compiler produces:
 
 ```go
 // Original function is renamed with an internal prefix
-func _xgo_Foo(arg1 ArgT1, arg2 ArgT2) (ret1 RetT1, ret2 RetT2) {
+func _xgo_Foo(arg1 ArgT1, arg2 ArgT2, ...) (ret1 RetT1, ret2 RetT2, ...) {
     // original body
 }
 
 // Public-facing Foo is the decorated wrapper
-func Foo(arg1 ArgT1, arg2 ArgT2) (ret1 RetT1, ret2 RetT2) {
+func Foo(arg1 ArgT1, arg2 ArgT2, ...) (ret1 RetT1, ret2 RetT2, ...) {
     Retry(3, func() {
-        ret1, ret2 = _xgo_Foo(arg1, arg2)
+        ret1, ret2, ... = _xgo_Foo(arg1, arg2, ...)
     })
 }
 ```
@@ -328,3 +328,4 @@ The following restrictions apply in this initial proposal:
 | Runtime overhead | None from decoration mechanism itself |
 
 Function decorators give XGo a clean, expressive way to apply cross-cutting concerns while remaining fully transparent to the Go type system and toolchain. The generated code is idiomatic Go, inspectable, and debuggable without any special tooling.
+
