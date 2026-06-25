@@ -45,28 +45,85 @@ In XGo, function calls encourage lowercase-initial names as an alternative to up
 
 ## Decorator Function Signature
 
-A decorator function **must** accept a `func()` as its **last** parameter. All preceding parameters are the decorator's own arguments. The decorator function has no return value.
+XGo supports two forms of decorator function signature, distinguished by how the wrapped function is passed.
+
+### Form 1: Closure (`fn func()`)
+
+The last parameter is a `func()` closure. The compiler generates a closure that captures all named return variables of the decorated function, so the decorator does not need to know the return types.
 
 ```go
 // Zero-argument decorator
 func Log(fn func()) { ... }
 
-// Parameterized decorator
-func Retry(times int, fn func() error) { ... }
+// Parameterized decorator (cannot inspect return values)
+func Timeout(d time.Duration, fn func()) { ... }
 ```
 
-> **Note:** The `func()` closure passed by the compiler captures the original function's return values via the named return variables, so the decorator does not need to know or handle return types.
+This form is simple and sufficient when the decorator only needs to control *when* or *whether* the function runs, without inspecting its return values.
+
+### Form 2: Function value + arguments (`fn any, args ...any`)
+
+The last two parameters are `fn any` followed by `args ...any`. The compiler passes the original (renamed) function value as `fn`, followed by all input arguments and then pointers to all return variables as `args`.
+
+```go
+// Decorator that can inspect/modify return values
+func Retry(times int, fn any, args ...any) { ... }
+```
+
+This form allows the decorator to call `fn` via reflection, read the output pointers in `args` after each call, and decide whether to retry or abort based on the actual return values (e.g., checking whether the last `error` is nil).
+
+The convention for `args` is:
+
+```
+args = [arg1, arg2, ..., &ret1, &ret2, ...]
+```
+
+All input arguments come first (passed by value), followed by pointers to each return variable (in declaration order).
 
 ---
 
 ## Compiler Transformation
 
-### Basic Example
+### Form 1: Closure expansion
 
-Given:
+Given a decorator with a trailing `func()` parameter:
 
 ```go
-func Retry(times int, fn func()) { ... }
+func Log(fn func()) { ... }
+
+@log
+func Foo(arg1 ArgT1, arg2 ArgT2, ...) (ret1 RetT1, ret2 RetT2, ...) {
+    // original body
+}
+```
+
+The compiler produces:
+
+```go
+func _xgo_Foo(arg1 ArgT1, arg2 ArgT2, ...) (ret1 RetT1, ret2 RetT2, ...) {
+    // original body
+}
+
+func Foo(arg1 ArgT1, arg2 ArgT2, ...) (ret1 RetT1, ret2 RetT2, ...) {
+    Log(func() {
+        ret1, ret2, ... = _xgo_Foo(arg1, arg2, ...)
+    })
+    return
+}
+```
+
+Key points:
+
+- The original function body moves to `_xgo_<FuncName>`.
+- The public wrapper uses named returns so the closure can assign them.
+- If the original function has no return values, the closure body is simply `_xgo_Foo(arg1, arg2, ...)`.
+
+### Form 2: Function value + arguments expansion
+
+Given a decorator with trailing `fn any, args ...any` parameters:
+
+```go
+func Retry(times int, fn any, args ...any) { ... }
 
 @retry(3)
 func Foo(arg1 ArgT1, arg2 ArgT2, ...) (ret1 RetT1, ret2 RetT2, ...) {
@@ -77,27 +134,21 @@ func Foo(arg1 ArgT1, arg2 ArgT2, ...) (ret1 RetT1, ret2 RetT2, ...) {
 The compiler produces:
 
 ```go
-// Original function is renamed with an internal prefix
 func _xgo_Foo(arg1 ArgT1, arg2 ArgT2, ...) (ret1 RetT1, ret2 RetT2, ...) {
     // original body
 }
 
-// Public-facing Foo is the decorated wrapper
 func Foo(arg1 ArgT1, arg2 ArgT2, ...) (ret1 RetT1, ret2 RetT2, ...) {
-    Retry(3, func() {
-        ret1, ret2, ... = _xgo_Foo(arg1, arg2, ...)
-    })
+    Retry(3, _xgo_Foo, arg1, arg2, ..., &ret1, &ret2, ...)
+    return
 }
 ```
 
-Key points:
-
-- The original function body moves to `_xgo_<FuncName>` (internal, unexported by convention).
-- The public `Foo` becomes a thin wrapper that invokes the decorator with a closure.
-- Named return variables in the public wrapper capture the result, so the closure can assign them.
-- If the original function has no return values, the closure body is simply `_xgo_Foo(arg1, arg2)`.
+The decorator receives the original function as a plain value and all arguments plus output pointers in `args`. It is responsible for calling `fn` via reflection and reading/writing through the pointers.
 
 ### Stacked Decorators
+
+Stacked decorators always produce exactly two functions: `_xgo_Foo` and `Foo`. The compiler selects the expansion form for each decorator independently based on its signature, and nests them bottom-up.
 
 ```go
 @log
@@ -105,21 +156,18 @@ Key points:
 func Foo(arg1 ArgT1) (ret1 RetT1) { ... }
 ```
 
-Expands to (innermost first, closures nested inline):
+Here `@retry` uses Form 2 and `@log` uses Form 1. Expands to:
 
 ```go
 func _xgo_Foo(arg1 ArgT1) (ret1 RetT1) { ... }
 
 func Foo(arg1 ArgT1) (ret1 RetT1) {
     Log(func() {
-        Retry(3, func() {
-            ret1 = _xgo_Foo(arg1)
-        })
+        Retry(3, _xgo_Foo, arg1, &ret1)
     })
+    return
 }
 ```
-
-Only two functions are generated: the renamed original `_xgo_Foo` and the public wrapper `Foo`. Decorators are applied bottom-up by nesting closures, with no intermediate functions.
 
 ---
 
@@ -143,13 +191,19 @@ If no matching decorator is found in either scope, a **compile-time error** is r
 
 ## Decorator Matching Rules
 
-For a decorator `@name(a, b, ...)` applied to a function with signature `func(P1, P2, ...) (R1, R2, ...)`, the compiler looks for a function named `name` (case-sensitive) satisfying:
+For a decorator `@name(a, b, ...)` applied to a function, the compiler looks for a function named `name` (case-insensitive first letter, per XGo convention) and determines which form applies based on the trailing parameter(s):
 
-1. **Extra parameters match:** The leading parameters of `name` (before the trailing `func()`) match the types of the arguments supplied in `@name(a, b, ...)`.
-2. **Trailing `func()` parameter:** The last parameter of `name` must be a function type. The compiler generates a closure of the appropriate type based on the decorated function's signature. Specifically:
-   - If the decorated function returns values, the closure body assigns them via named returns.
-   - If no return values, the closure body is a plain call.
-3. **No return value:** The decorator function itself must return nothing (`func(..., fn func())`), since return values from the decorator are not plumbed through.
+**Form 1** is matched when the last parameter of `name` is a bare `func()` (no parameters, no return values):
+
+- The leading parameters of `name` must match the types of the arguments in `@name(a, b, ...)`.
+- The compiler generates a closure capturing all named return variables.
+
+**Form 2** is matched when the last two parameters of `name` are `fn any` followed by `args ...any`:
+
+- The leading parameters of `name` must match the types of the arguments in `@name(a, b, ...)`.
+- The compiler passes `_xgo_<FuncName>` as `fn`, followed by all input arguments, followed by pointers to all return variables, as the `args` slice.
+
+If neither form matches, or no function named `name` is found in the resolution scope, a compiler error is reported.
 
 ---
 
@@ -157,11 +211,16 @@ For a decorator `@name(a, b, ...)` applied to a function with signature `func(P1
 
 ### Retry on Error
 
+`Retry` needs to inspect the `error` return value to decide whether to retry. It uses Form 2:
+
 ```go
 // Framework or package definition
-func Retry(times int, fn func()) {
+func Retry(times int, fn any, args ...any) {
     for i := 0; i < times; i++ {
-        fn()
+        reflect.ValueOf(fn).Call(reflectArgs(args))
+        if err, ok := outErr(args); ok && err == nil {
+            return
+        }
     }
 }
 
@@ -182,11 +241,12 @@ func _xgo_FetchData(url string) (data []byte, err error) {
 }
 
 func FetchData(url string) (data []byte, err error) {
-    Retry(3, func() {
-        data, err = _xgo_FetchData(url)
-    })
+    Retry(3, _xgo_FetchData, url, &data, &err)
+    return
 }
 ```
+
+The decorator receives `_xgo_FetchData` as `fn`, `url` as the first element of `args`, and `&data`, `&err` as the remaining elements. After each call it can read `*err` to decide whether to retry.
 
 ### Logging
 
@@ -294,21 +354,11 @@ The following restrictions apply in this initial proposal:
 
 1. **Naming scheme for internal functions.** Should the renamed original use `_xgo_<Name>` (current proposal) or another convention? The name must not conflict with user-defined identifiers.
 
-2. **Error propagation.** Should the proposal define a convention for decorators that need to intercept or suppress errors returned by the wrapped function? One option is to allow the closure type to be `func() error` when the wrapped function returns an `error` as its last return value — enabling decorators like:
+2. **Interaction with `defer`.** If the original function uses `defer`, the renamed `_xgo_<Name>` function retains the `defer` behavior. This is correct but should be documented clearly.
 
-   ```go
-   func RetryOnError(times int, fn func() error) {
-       for i := 0; i < times && fn() != nil; i++ {}
-   }
-   ```
+3. **Export visibility.** Should `_xgo_<Name>` be made accessible for testing purposes (e.g., via a build tag), or remain strictly internal?
 
-   This requires the compiler to match the trailing `error` return specially.
-
-3. **Interaction with `defer`.** If the original function uses `defer`, the renamed `_xgo_<Name>` function retains the `defer` behavior. This is correct but should be documented clearly.
-
-4. **Export visibility.** Should `_xgo_<Name>` be made accessible for testing purposes (e.g., via a build tag), or remain strictly internal?
-
-5. **Method decorators.** The follow-up proposal should address decorating classfile methods, where the decorator may be framework-provided and the method signature is constrained by the classfile contract.
+4. **Method decorators.** The follow-up proposal should address decorating classfile methods, where the decorator may be framework-provided and the method signature is constrained by the classfile contract.
 
 ---
 
@@ -319,7 +369,8 @@ The following restrictions apply in this initial proposal:
 | Syntax | `@name` or `@name(args...)` before `func` |
 | Application order | Bottom-up (innermost decorator applied first) |
 | Expansion | Compiler renames original to `_xgo_<Name>`, generates wrapper |
-| Decorator signature | `func(extraArgs..., fn func())` |
+| Decorator form 1 | Trailing `fn func()` — closure, no access to return values |
+| Decorator form 2 | Trailing `fn any, args ...any` — function value + inputs + output pointers |
 | Resolution scope | Current package, then classfile framework package |
 | Generics | Not supported (this version) |
 | Methods | Not supported (this version; follow-up proposal) |
