@@ -1,3 +1,5 @@
+## Summary
+
 Add a `-flat` flag to the `project` directive in `gox.mod`. In flat mode, there are no true work classfiles — instead, all matching files are **fragments of the project class**. Their top-level code is merged into a single `_xgo_WorkMain` method on the project class rather than into individual `Main` methods on separate work class types.
 
 ---
