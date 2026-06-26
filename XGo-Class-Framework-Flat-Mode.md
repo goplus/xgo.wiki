@@ -1,5 +1,3 @@
-## Summary
-
 Add a `-flat` flag to the `project` directive in `gox.mod`. In flat mode, there are no true work classfiles — instead, all matching files are **fragments of the project class**. Their top-level code is merged into a single `_xgo_WorkMain` method on the project class rather than into individual `Main` methods on separate work class types.
 
 ---
@@ -31,6 +29,10 @@ When `-flat` is present:
 - No `class` directive is needed or expected when `-flat` is used.
 
 > **Invariant:** `-flat` and `class` directives are mutually exclusive within the same framework. A `gox.mod` that declares `project -flat` must not also declare any `class` directives.
+
+### File Pattern Constraint
+
+The `<filePattern>` used with `-flat` must be a **dedicated suffix** for the framework — either a custom extension (e.g. `*.spx`, `*.yap`) or the `*_<class>.gox` form (e.g. `*_script.gox`). Using the bare `*.gox` pattern is not permitted, because `.gox` is a shared suffix that multiple class frameworks may register simultaneously in the same project. A dedicated suffix guarantees unambiguous ownership of all matching files by a single framework.
 
 ---
 
@@ -115,22 +117,22 @@ func XGot_MyBase_Main(app iMyProto, workMain func()) {
 
 ## Example: A Hypothetical Single-Page Script Framework
 
-To illustrate flat mode concretely, consider a framework `scriptfw` where the application is logically one script but can be split across files:
+To illustrate flat mode concretely, consider a framework `scriptfw` where the application is logically one script but can be split across files. The framework uses the dedicated suffix `*.script` (alternatively, `*_script.gox` would also be valid).
 
 ### `gox.mod`
 
 ```
 xgo 1.7
 
-project -flat *.gox ScriptApp github.com/example/scriptfw
+project -flat *.script ScriptApp github.com/example/scriptfw
 ```
 
 ### Example project
 
 ```
-main.gox     // primary project classfile
-helpers.gox  // fragment: helper logic
-tasks.gox    // fragment: task definitions
+main.script     // primary project classfile
+helpers.script  // fragment: helper logic
+tasks.script    // fragment: task definitions
 ```
 
 ### Generated Go code
@@ -140,18 +142,18 @@ tasks.gox    // fragment: task definitions
 
 type MyProject struct {
     scriptfw.ScriptApp
-    // member declarations from main.gox, helpers.gox, tasks.gox
+    // member declarations from main.script, helpers.script, tasks.script
 }
 
-// From main.gox — primary classfile
+// From main.script — primary classfile
 func (this *MyProject) MainEntry() {
-    // top-level code from main.gox
+    // top-level code from main.script
 }
 
-// Synthesised from helpers.gox + tasks.gox fragments
+// Synthesised from helpers.script + tasks.script fragments
 func (this *MyProject) _xgo_WorkMain() {
-    // top-level code from helpers.gox (in file order)
-    // top-level code from tasks.gox
+    // top-level code from helpers.script (in file order)
+    // top-level code from tasks.script
 }
 
 // Synthesised by the compiler
@@ -194,13 +196,15 @@ class   [flags] <filePattern> <BaseType> [ProtocolType]
 
 The `-flat` flag is only valid on the `project` line. Specifying it together with any `class` directive in the same `gox.mod` is a compile-time error.
 
+When `-flat` is used, `<filePattern>` must be a dedicated framework suffix — either a custom extension (`*.spx`, `*.yap`, `*.script`, …) or the `*_<class>.gox` form (`*_script.gox`, …). The bare `*.gox` pattern is rejected at parse time.
+
 ---
 
 ## Summary of Changes
 
 | Component | Change |
 |---|---|
-| `gox.mod` parser | Recognise `-flat` flag on `project` directive |
+| `gox.mod` parser | Recognise `-flat` flag on `project` directive; reject `*.gox` as pattern when `-flat` is set |
 | Classfile classifier | In flat mode, treat all `<filePattern>` matches as project-class fragments rather than work classfiles |
 | Code generator | In flat mode, emit `_xgo_WorkMain` (if fragments exist) and adjust synthesised `Main` accordingly |
 | Validation | Error if `-flat` and `class` directives coexist in one `gox.mod` |
