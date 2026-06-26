@@ -30,10 +30,6 @@ When `-flat` is present:
 
 > **Invariant:** `-flat` and `class` directives are mutually exclusive within the same framework. A `gox.mod` that declares `project -flat` must not also declare any `class` directives.
 
-### File Pattern Constraint
-
-The `<filePattern>` used with `-flat` must be a **dedicated suffix** for the framework — either a custom extension (e.g. `*.spx`, `*.yap`) or the `*_<class>.gox` form (e.g. `*_script.gox`). Using the bare `*.gox` pattern is not permitted, because `.gox` is a shared suffix that multiple class frameworks may register simultaneously in the same project. A dedicated suffix guarantees unambiguous ownership of all matching files by a single framework.
-
 ---
 
 ## Compiler Behaviour
