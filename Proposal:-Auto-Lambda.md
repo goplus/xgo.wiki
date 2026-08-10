@@ -210,6 +210,21 @@ alternate, terser spelling rather than replacing the existing one.
   a future `times(2)` overload)? The current proposal assumes a single `n`
   per command name; extending this is left for future work if a concrete
   use case arises.
+
+  One possible future direction is a special value `times(-1)`, meaning
+  "support a variable number of leading arguments" rather than a fixed
+  count. However, this cannot be made to work while also preserving
+  backward compatibility with the explicit `=> {` form: with a fixed `n`,
+  the parser knows exactly where the argument list ends and can therefore
+  accept either `=>` or a bare `{` at that boundary; with a variadic
+  argument count, the parser has no fixed boundary to look for, so a bare
+  `{` becomes the *only* reliable signal that the argument list has ended
+  and the lambda has begun. In other words, `times(-1)` would make Auto
+  Lambda **mandatory** for that command — the `=> {` form could no longer
+  be supported alongside it. Because this is a real forward-compatibility
+  break (not just an additive convenience), it is explicitly **out of
+  scope** for this proposal and is left as a possible, separately-designed
+  extension.
 - Should IDE tooling (gopls-equivalent) offer a quick-fix to convert between
   the `=>` form and the Auto Lambda form? This is an editor-tooling concern
   outside the scope of this language proposal.
