@@ -181,7 +181,7 @@ times 5 {
     turn 90
 }
 
-onKey KeySpace, => {
+onKey KeySpace {
     jump
 }
 ```
