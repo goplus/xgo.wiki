@@ -148,9 +148,6 @@ Consequently:
   to branch on `AutoLambda` at all — the field exists purely so that source
   position/spelling information isn't lost, not because the two forms
   compile differently.
-- No new naming convention (e.g. no `XGo_`/`XGox_`/`XGot_`-style prefix) is
-  needed for Auto Lambda, since the desugaring only adds a marker field to
-  the existing `LambdaExpr` node rather than introducing a new node kind.
 - Tools that consume the XGo AST (formatters, linters, later compiler
   passes) can use `AutoLambda` if they need to preserve or reproduce the
   original spelling (for example, a formatter that wants to print
