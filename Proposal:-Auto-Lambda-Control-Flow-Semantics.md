@@ -1,3 +1,5 @@
+This proposal extends the [Auto Lambda](https://github.com/goplus/xgo/issues/2828) parser-level sugar with a codegen-level companion feature. Auto Lambda itself is purely syntactic; this proposal is about what happens inside an Auto Lambda block once break, continue, and return are used.
+
 ## Background
 
 Consider a function `foo` that uses `repeatUntil`, an Auto-Lambda-enabled command, to loop until some condition holds:
