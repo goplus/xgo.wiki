@@ -110,7 +110,7 @@ Because `foo`'s return values may be an arbitrary tuple `(T1, T2, ...)`, they ca
 
 ### Call-Site Dispatch
 
-The call to the command function is wrapped in a `switch` on its returned status code, with a `goto`-based continue label. Applying this to `foo`, from the [Background](#background) section, in full — including the code before and after the `repeatUntil` block — produces:
+The call to the command function is wrapped in a `switch` on its returned status code, with a `goto`-based continue label. Applying this to `foo`, from the Background section, in full — including the code before and after the `repeatUntil` block — produces:
 
 ```go
 import "github.com/qiniu/x/xgo"
@@ -193,7 +193,7 @@ Given the implementation:
 func RepeatUntil(cond func() bool, body func() int) int { ... }
 ```
 
-`foo` from the [Background](#background) section compiles to the Go shown under [Call-Site Dispatch](#call-site-dispatch) above, **because** `RepeatUntil`'s `body` parameter is `func() int` and `RepeatUntil` itself returns `int`. The compiler determined this purely by looking at `RepeatUntil`'s signature.
+`foo` from the Background section compiles to the Go shown under Call-Site Dispatch above, **because** `RepeatUntil`'s `body` parameter is `func() int` and `RepeatUntil` itself returns `int`. The compiler determined this purely by looking at `RepeatUntil`'s signature.
 
 Contrast this with a command whose lambda has no result, e.g. `forEver(cmd func())`:
 
