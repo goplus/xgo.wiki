@@ -101,17 +101,17 @@ const (
 
 A status of `0` means "block finished normally, keep going" (i.e. none of `break`, `continue`, or `return` fired).
 
-**`return` is split into two status codes**, because the two forms of `return` inside a control-flow-enabled block need different code generation:
+**`return` has two forms, rewritten differently**, because they need different code generation:
 
 - **Bare `return`** (no expression list) rewrites to `return xgo.Return`. This form only makes sense once the block has already arranged for `foo`'s result values to be correct — typically by assigning directly into `foo`'s named result variables, which the closure captures by reference exactly like any other variable from the enclosing scope. At the call site, `xgo.Return` simply triggers a bare `return` back in `foo`, which returns whatever those named results currently hold.
-- **`return v1, v2, ...`** (an explicit expression list) rewrites to `xgo.SetRetVal(...); return xgo.ReturnVals`. Since `foo`'s results may be an arbitrary tuple, they're boxed into an anonymous struct and stashed via `xgo.SetRetVal`, to be unboxed and returned positionally at the call site — this is the same boxing mechanism as in the original version of this proposal, now keyed to a distinct status code.
+- **`return v1, v2, ...`** (an explicit expression list) rewrites to `xgo.SetRetVal(...); return xgo.ReturnVals`. Since `foo`'s results may be an arbitrary tuple, they're boxed into an anonymous struct and stashed via `xgo.SetRetVal`, to be unboxed and returned positionally at the call site.
 
-**`break` is split by whether it carries a label:**
+**`break` has two forms, rewritten differently, depending on whether it carries a label:**
 
-- **Bare `break`** rewrites to `return xgo.Break`, and continues to mean "stop the current command's own loop," exactly as before.
+- **Bare `break`** rewrites to `return xgo.Break`, and means "stop the current command's own loop."
 - **`break label`** rewrites to `return xgo.BreakLabel + N`, where `label` must name a real enclosing `for`/`switch`/`select` statement that lexically contains the *entire Auto Lambda call* in the original source — not merely the block, since the block itself is compiled into a separate closure with no visibility into labels declared outside it. Because a single control-flow-enabled block may reference more than one distinct outer label, each distinct label is assigned a compiler-generated index `N`, starting at `0`, in order of first appearance within that block; the call site then gets one `case xgo.BreakLabel + N:` per distinct label, each containing the actual `break label` Go statement. These indices are local to a single generated call site — a different control-flow-enabled block starts renumbering from `0` again, since the case values only need to be unique within that block's own `switch`. A `break label` referencing a label that does not genuinely enclose the call site is a compile-time error, exactly as Go itself rejects an undefined or out-of-scope label.
 
-**`continue` is unaffected by this revision** — it still rewrites to `return xgo.Continue` and always means "next iteration of the current command's own loop." Labeled `continue label` is not addressed by this proposal; see Open Questions.
+**`continue`** rewrites to `return xgo.Continue` and means "next iteration of the current command's own loop." Labeled `continue label` is not covered by this protocol; see Open Questions.
 
 | User writes | Compiles to |
 |---|---|
@@ -160,7 +160,7 @@ compiles to:
 ```go
 import "github.com/qiniu/x/xgo"
 
-func foo(...) (T1, T2, ...) {
+func foo(...) (ret1 T1, ret2 T2, ...) {
 	x := 0
 outer:
 	for {
@@ -296,8 +296,8 @@ Here `break` is illegal because the block is an ordinary closure with no enclosi
 
 ## Open Questions
 
-- **Labeled `continue`.** This revision specifies `break label` (targeting a real enclosing `for`/`switch`/`select` outside the command call) but does not yet specify `continue label`. Unlike `break label`, a labeled continue would need to resume at the labeled *loop's* own post-statement/next-iteration point rather than simply jumping to a fixed spot, which is less straightforward to express via the same `BreakLabel`-style status-code trick. Left open pending a concrete use case.
+- **Labeled `continue`.** `break label` (targeting a real enclosing `for`/`switch`/`select` outside the command call) is specified, but `continue label` is not. Unlike `break label`, a labeled continue would need to resume at the labeled *loop's* own post-statement/next-iteration point rather than simply jumping to a fixed spot, which is less straightforward to express via the same `BreakLabel`-style status-code trick. Left open pending a concrete use case.
 - **Nested control-flow-enabled blocks and label numbering.** If a control-flow-enabled command is called inside another control-flow-enabled command's block (e.g. `times` nested inside `repeatUntil`, both with `func() int` prototypes), a bare `break`/`continue` should presumably bind to the *innermost* enclosing block, matching ordinary Go loop-nesting intuition; this proposal assumes that behavior. `BreakLabel + N` indices are scoped per generated call site (each block renumbers from `0`), so nesting does not by itself cause collisions, but the interaction between an inner block's `break outer` (targeting a label that encloses the *outer* command's block, not just the inner one) and the outer block's own dispatch `switch` has not been worked through in detail.
 - **Panics and `recover` inside a control-flow-enabled block.** The status-code protocol only intercepts `break`/`continue`/`return`; a `panic` inside the block still propagates as an ordinary Go panic through the closure and the command function. Whether command implementations like `RepeatUntil` are expected to `recover` and re-panic in a way that preserves the illusion of "this is inlined code" (e.g. for stack traces) is left for the runtime-support-package design, not the language proposal.
-- **Should `return v1, v2, ...` also avoid boxing when `foo` has named results?** This revision resolves the *bare*-`return` case by assigning directly into `foo`'s named results and using `xgo.Return`, avoiding `SetRetVal`/`RetVal` entirely. It's an open question whether `return v1, v2, ...` (the expression-list form) should similarly be rewritten as an assignment into named results followed by `xgo.Return`, when `foo`'s results happen to be named — this would avoid the boxing round trip for `ReturnVals` in that case, at the cost of a more complex rewriting rule that depends on whether `foo`'s results are named.
+- **Should `return v1, v2, ...` also avoid boxing when `foo` has named results?** The bare-`return` case avoids `SetRetVal`/`RetVal` entirely by assigning directly into `foo`'s named results and using `xgo.Return`. It's an open question whether `return v1, v2, ...` (the expression-list form) should similarly be rewritten as an assignment into named results followed by `xgo.Return`, when `foo`'s results happen to be named — this would avoid the boxing round trip for `ReturnVals` in that case, at the cost of a more complex rewriting rule that depends on whether `foo`'s results are named.
 - **Should the `int`-returning convention be widened to a named type?** Requiring the literal type `int` (rather than, say, a defined type like `xgo.Status`) keeps the rule simple to state ("lambda parameter is `func()` or `func() int`, nothing else") but offers no type-level protection against a command author accidentally using `int` for an unrelated purpose. Left open pending experience with real framework code.
