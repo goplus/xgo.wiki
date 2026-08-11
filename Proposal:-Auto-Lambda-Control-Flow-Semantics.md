@@ -91,7 +91,7 @@ package xgo
 const (
 	Break    = 1
 	Continue = 2
-	Return   = 3
+	Return   = -1
 )
 ```
 
@@ -110,10 +110,14 @@ Because `foo`'s return values may be an arbitrary tuple `(T1, T2, ...)`, they ca
 
 ### Call-Site Dispatch
 
-The call to the command function is wrapped in a `switch` on its returned status code, with a `goto`-based continue label:
+The call to the command function is wrapped in a `switch` on its returned status code, with a `goto`-based continue label. Applying this to `foo`, from the [Background](#background) section, in full — including the code before and after the `repeatUntil` block — produces:
 
 ```go
-lzContinue:
+import "github.com/qiniu/x/xgo"
+
+func foo(...) (T1, T2, ...) {
+	x := 0
+_xgo_continue_1:
 	switch RepeatUntil(
 		func() bool { return x > 10 },
 		func() int {
@@ -134,14 +138,16 @@ lzContinue:
 	case xgo.Break:
 		// no-op — falls through to the code after the loop
 	case xgo.Continue:
-		goto lzContinue
+		goto _xgo_continue_1
 	case xgo.Return:
 		_xgo_ret := xgo.RetVal().(struct{ v1 T1; v2 T2 })
 		return _xgo_ret.v1, _xgo_ret.v2
 	}
+	return ...
+}
 ```
 
-This is exactly what `foo`, from the [Background](#background) section, compiles down to: every `break`/`continue`/`return` in `foo`'s `repeatUntil` block has been rewritten per the table above, and the call to `RepeatUntil` is wrapped in the `switch`/`goto lzContinue` dispatch shown here, so that `return v1, v2, ...` genuinely returns out of `foo`, not merely out of the inner closure.
+Every `break`/`continue`/`return` in `foo`'s `repeatUntil` block has been rewritten per the table above, and the call to `RepeatUntil` is wrapped in the `switch`/`goto _xgo_continue_1` dispatch shown here, so that `return v1, v2, ...` genuinely returns out of `foo`, not merely out of the inner closure. Everything outside the `repeatUntil` block — the `x := 0` initialization and the trailing `return ...` — is untouched by this rewriting and compiles exactly as written. The label is named `_xgo_continue_1` (rather than a fixed name like `lzContinue`) so that multiple control-flow-enabled Auto Lambda blocks within the same function, including nested ones, each get a distinct, compiler-generated label (`_xgo_continue_2`, `_xgo_continue_3`, ...) with no risk of collision.
 
 `RepeatUntil` itself only needs to know about `xgo.Break`, `xgo.Continue`, and `xgo.Return` as opaque `int` sentinels — it never needs to know the tuple shape being threaded through `SetRetVal`/`RetVal`:
 
@@ -158,7 +164,7 @@ func RepeatUntil(cond func() bool, body func() int) int {
 
 Note the asymmetry between `Break`/`Continue` and `Return`:
 
-- `Break`/`Continue` are handled by `RepeatUntil` itself (it stops or keeps looping), and by the generated `switch` at the call site (which does or doesn't `goto lzContinue`).
+- `Break`/`Continue` are handled by `RepeatUntil` itself (it stops or keeps looping), and by the generated `switch` at the call site (which does or doesn't `goto _xgo_continue_1`).
 - `Return` is *not* interpreted by `RepeatUntil` at all — from `RepeatUntil`'s point of view it is just another non-zero status that stops the loop and is passed straight back up. All the "actually return from `foo`" behavior lives entirely in the generated call-site `switch`, via `xgo.RetVal()`.
 
 This means command implementers do not need any special-case code to support `return`; any command whose body function returns a non-zero, non-`Break`/`Continue` status to stop iterating automatically gets correct `return` propagation for free, as long as its signature follows the `func() int` / `int` pairing and the call site is generated using this pattern.
