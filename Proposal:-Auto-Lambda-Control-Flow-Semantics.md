@@ -129,7 +129,7 @@ _xgo_continue_1:
 				return xgo.Continue
 			}
 			if cond3(x) {
-				xgo.SetRetVal(struct{ v1 T1; v2 T2 }{v1, v2})
+				xgo.SetRetVal(struct{v1 T1; v2 T2; ...}{v1, v2, ...})
 				return xgo.Return
 			}
 			return 0
@@ -140,8 +140,8 @@ _xgo_continue_1:
 	case xgo.Continue:
 		goto _xgo_continue_1
 	case xgo.Return:
-		_xgo_ret := xgo.RetVal().(struct{ v1 T1; v2 T2 })
-		return _xgo_ret.v1, _xgo_ret.v2
+		_xgo_ret := xgo.RetVal().(struct{v1 T1; v2 T2; ...})
+		return _xgo_ret.v1, _xgo_ret.v2, ...
 	}
 	return ...
 }
