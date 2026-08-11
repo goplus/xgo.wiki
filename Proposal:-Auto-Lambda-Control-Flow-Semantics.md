@@ -70,12 +70,12 @@ Because the call-site dispatch (described below) works by `switch`-ing on the *c
 Concretely, `repeatUntil`'s implementation must look like:
 
 ```go
-func RepeatUntil(cond func() bool, body func() int) int {
+func RepeatUntil(__xgo_autoclosure_cond func() bool, body func() int) int {
 	...
 }
 ```
 
-— both the `body` parameter and `RepeatUntil` itself return `int`. If a framework author writes `func RepeatUntil(cond func() bool, body func() int) { ... }` (no return value) or `func RepeatUntil(cond func() bool, body func() int) error { ... }`, the compiler rejects the mismatch with an error explaining that the command's return type must match its lambda parameter's return type — either both absent or both `int`.
+— both the `body` parameter and `RepeatUntil` itself return `int`. If a framework author writes `func RepeatUntil(__xgo_autoclosure_cond func() bool, body func() int) { ... }` (no return value) or `func RepeatUntil(__xgo_autoclosure_cond func() bool, body func() int) error { ... }`, the compiler rejects the mismatch with an error explaining that the command's return type must match its lambda parameter's return type — either both absent or both `int`.
 
 This requirement exists because the generated call-site code (below) needs the *outer* call's result to already be the same status code the *inner* closure produced, so it can `switch` on it directly without any extra translation step.
 
@@ -152,8 +152,8 @@ Every `break`/`continue`/`return` in `foo`'s `repeatUntil` block has been rewrit
 `RepeatUntil` itself only needs to know about `xgo.Break`, `xgo.Continue`, and `xgo.Return` as opaque `int` sentinels — it never needs to know the tuple shape being threaded through `SetRetVal`/`RetVal`:
 
 ```go
-func RepeatUntil(cond func() bool, body func() int) int {
-	for !cond() {
+func RepeatUntil(__xgo_autoclosure_cond func() bool, body func() int) int {
+	for !__xgo_autoclosure_cond() {
 		if ret := body(); ret != 0 {
 			return ret
 		}
@@ -190,7 +190,7 @@ A `break`, `continue`, or bare `return` written at the top level of this block i
 Given the implementation:
 
 ```go
-func RepeatUntil(cond func() bool, body func() int) int { ... }
+func RepeatUntil(__xgo_autoclosure_cond func() bool, body func() int) int { ... }
 ```
 
 `foo` from the Background section compiles to the Go shown under Call-Site Dispatch above, **because** `RepeatUntil`'s `body` parameter is `func() int` and `RepeatUntil` itself returns `int`. The compiler determined this purely by looking at `RepeatUntil`'s signature.
