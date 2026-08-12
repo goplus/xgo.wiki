@@ -1,4 +1,6 @@
-This proposal extends the [Auto Lambda](https://github.com/goplus/xgo/issues/2828) parser-level sugar with a codegen-level companion feature. Auto Lambda itself is purely syntactic; this proposal is about what happens inside an Auto Lambda block once break, continue, and return are used.
+# Control-Flow Propagation for Auto-Lambda-Enabled Commands
+
+This proposal extends the [Auto Lambda](https://github.com/goplus/xgo/issues/2828) parser-level sugar with a codegen-level companion feature. Auto Lambda itself is purely syntactic; this proposal is about what happens inside an Auto Lambda block once `break`, `continue`, and `return` are used.
 
 ## Background
 
@@ -57,15 +59,22 @@ Four different commands appear here: `onStart`, `repeatUntil`, `when`, and `forE
 
 ## Three Categories of Commands
 
-| Category | Signature required | Body parameter name | `break`/`continue` target | `return` target | Examples |
-|---|---|---|---|---|---|
-| **Function-type** | `func()` | any | not allowed (compile error) | the closure itself (ordinary Go semantics) | `onStart`, `onKey` |
-| **Conditional-type** | `func() int`, command returns `int` | must start with `__xgo_cond_` | the loop **lexically enclosing the whole command call** (not the command itself) | the enclosing XGo function (e.g. `foo`) | `when` |
-| **Loop-type** | `func() int`, command returns `int` | must start with `__xgo_loop_` | **the command's own loop** | the enclosing XGo function (e.g. `foo`) | `repeatUntil`, `times`, `forEver` |
+| Category | Body parameter name | Lambda signature | Command's own return type | `break`/`continue` target | `return` target | Examples |
+|---|---|---|---|---|---|---|
+| **Function-type** | any name **not** starting with `__xgo_` | `func()` or `func() T` for any `T` | unconstrained; if present, ordinary data private to the command | not allowed (compile error) | the closure itself (ordinary Go semantics) | `onStart`, `onKey` |
+| **Conditional-type** | must start with `__xgo_cond_` | `func() int` | `int` | the loop **lexically enclosing the whole command call** (not the command itself) | the enclosing XGo function (e.g. `foo`) | `when` |
+| **Loop-type** | must start with `__xgo_loop_` | `func() int` | `int` | **the command's own loop** | the enclosing XGo function (e.g. `foo`) | `repeatUntil`, `times`, `forEver` |
 
-The dividing line between function-type and the other two is whether the block's entire lifetime is nested inside the command's own call (synchronous), or the block is handed off to run later as an event callback (deferred). See What Determines Function-Type vs. the Other Two below.
+The dividing line between function-type and the other two is *conceptual*, and is about whether the block's entire lifetime is nested inside the command's own call (synchronous), or the block is handed off to run later as an event callback (deferred) — see [What Motivates the Three Categories](#what-motivates-the-three-categories) below. But that conceptual line is not, by itself, something the compiler can detect from a signature: a function-type block is not restricted to returning nothing. A framework author may give a function-type command's body parameter a return type of `int` (or any other type) purely for the command's own private bookkeeping, with no relationship whatsoever to XGo control flow — a block shaped `func() int` is therefore not sufficient, on its own, to distinguish "this is loop-type or conditional-type dispatch" from "this happens to be a function-type callback that returns an `int` for unrelated reasons." Signature shape alone cannot separate function-type from the other two.
 
-The dividing line between conditional-type and loop-type is different: **both take `func() int`, and the compiler cannot tell them apart from the signature's shape alone**, since `func() int` is `func() int` either way. So this proposal additionally requires the body parameter's name to declare which of the two the command author means: `__xgo_loop_`-prefixed for loop-type, `__xgo_cond_`-prefixed for conditional-type. This is a real, compiler-checked requirement — not documentation-only convention — because it is the only signal that determines how `break`/`continue` inside the block are compiled.
+This proposal therefore uses the body parameter's **name**, and only the name, as the sole discriminator for **all three** categories:
+
+- Body parameter name starts with `__xgo_loop_` → **loop-type**. Requires the parameter's own type to be `func() int` and the command's own return type to be `int`.
+- Body parameter name starts with `__xgo_cond_` → **conditional-type**. Same signature requirement as loop-type.
+- Body parameter name starts with `__xgo_` but continues with neither recognized sub-prefix → **compile-time error**: reserved prefix, category cannot be determined. (This leaves room for future control-flow categories without silently misclassifying such a parameter as function-type.)
+- Any other body parameter name (i.e., any name not starting with `__xgo_` at all) → **function-type**, regardless of the lambda's own signature shape or return type.
+
+The `__xgo_` prefix is thus reserved for the compiler's own control-flow-category bookkeeping. Ordinary XGo command authors who are not opting into loop-type or conditional-type dispatch simply never use it — they name their body parameter whatever they like (`cmd`, `body`, `handler`, ...), exactly as they always have.
 
 ### Why Conditional-Type Needs to Exist Separately From Loop-Type
 
@@ -85,35 +94,38 @@ for {
 
 a user writing `break` here is reading `when { ... }` exactly as they would read a native `if x == 11 { ... }` block — and a native `break` inside a native `if` breaks the nearest enclosing `for`/`switch`/`select`, which is `outer`, not the `if`. `when` should behave identically. Treating `when` as loop-type would make `break` a no-op that merely stops evaluating `when`'s own block — which is indistinguishable from `when`'s block simply finishing normally, and is never what the user means. Conditional-type exists to give `break`/`continue` the correct target — the loop actually surrounding the `when` statement — for commands whose block is not itself loop-shaped.
 
-## What Determines Function-Type vs. the Other Two
+## What Motivates the Three Categories
 
-It is tempting to read the three-way (or original two-way) split as being about "loop vs. not a loop." That reading is wrong. The criterion is about *when and how many times the block runs relative to the enclosing call*:
+The three categories are recognized by the compiler purely from the body parameter's name, as described above. This section explains the *semantic* criterion a framework author should use when deciding which category is the right one to implement for a given command — i.e., which prefix (or the absence of one) is the correct choice, not how the compiler detects it once chosen.
 
-- **Synchronous, call-scoped commands** — the block runs zero or more times, but strictly *during* the call to the command function, and the command function does not return to its caller until the block is done running for this invocation. `repeatUntil`, `times`, `forEver`, and `when` are all in this category: `when`'s block runs at most once, `forEver`'s runs indefinitely, but in both cases every execution of the block happens while `foo`'s stack frame for that statement is still live. These commands take `func() int` — either loop-type or conditional-type — because it is meaningful and safe for `return` inside the block to unwind all the way out of `foo`, and it is meaningful for `break`/`continue` inside the block to target either the command's own loop (loop-type) or a real enclosing loop (conditional-type).
+It is tempting to read the three-way (or an original two-way) split as being about "loop vs. not a loop." That reading is wrong. The criterion is about *when and how many times the block runs relative to the enclosing call*:
 
-- **Deferred / event-driven commands** — the block is *stored* by the command (e.g. as an event handler) and invoked later, possibly zero or many times, on its own schedule, generally after the call to the command function itself has already returned. `onStart` and `onKey` are in this category. By the time such a block actually runs, `foo` may have already returned — there is no meaningful "return from `foo`" to unwind to, and no meaningful "break out of an enclosing loop" either, since that loop (if any) may no longer be executing. These commands must take plain `func()`, and their blocks keep ordinary Go closure semantics, exactly as under the base Auto Lambda proposal.
+- **Synchronous, call-scoped commands** — the block runs zero or more times, but strictly *during* the call to the command function, and the command function does not return to its caller until the block is done running for this invocation. `repeatUntil`, `times`, `forEver`, and `when` are all in this category: `when`'s block runs at most once, `forEver`'s runs indefinitely, but in both cases every execution of the block happens while `foo`'s stack frame for that statement is still live. These commands take `func() int` with a `__xgo_loop_`- or `__xgo_cond_`-prefixed body parameter — because it is meaningful and safe for `return` inside the block to unwind all the way out of `foo`, and it is meaningful for `break`/`continue` inside the block to target either the command's own loop (loop-type) or a real enclosing loop (conditional-type).
 
-Applying this to the motivating example: `onStart`'s block is handed off to run later as an event callback, so it is function-type. `repeatUntil`, `when`, and `forEver`'s blocks all execute synchronously within the current call, so all three take `func() int`; `repeatUntil` and `forEver` are loop-type (`__xgo_loop_body`), and `when` is conditional-type (`__xgo_cond_body`).
+- **Deferred / event-driven commands** — the block is *stored* by the command (e.g. as an event handler) and invoked later, possibly zero or many times, on its own schedule, generally after the call to the command function itself has already returned. `onStart` and `onKey` are in this category. By the time such a block actually runs, `foo` may have already returned — there is no meaningful "return from `foo`" to unwind to, and no meaningful "break out of an enclosing loop" either, since that loop (if any) may no longer be executing. These commands must give their body parameter a name that does **not** use the `__xgo_` prefix, so that the block keeps ordinary Go closure semantics, exactly as under the base Auto Lambda proposal — whatever the block's own signature shape happens to be.
 
-## Determining Control-Flow Category From the Lambda's Signature and Parameter Name
+Applying this to the motivating example: `onStart`'s block is handed off to run later as an event callback, so its body parameter is named plainly (`cmd`, not `__xgo_...`), making it function-type. `repeatUntil`, `when`, and `forEver`'s blocks all execute synchronously within the current call, so all three take `func() int` with a reserved-prefix name; `repeatUntil` and `forEver` use `__xgo_loop_body`, and `when` uses `__xgo_cond_body`.
 
-An Auto Lambda block never takes parameters of its own — a trailing `{ ... }` block is a block, not a parameterized function literal — so the block's Go signature can only ever be one of exactly two shapes:
+## Determining Control-Flow Category From the Lambda's Parameter Name
 
-- **`func()`** — no result value. → **function-type.**
-- **`func() int`** — a single `int` result. → **conditional-type** or **loop-type**, disambiguated by the parameter's name:
-  - Name starts with `__xgo_loop_` → **loop-type**.
-  - Name starts with `__xgo_cond_` → **conditional-type**.
-  - Any other name on a `func() int` parameter → compile-time error: the compiler cannot determine which control-flow category is intended, and requires one of the two recognized prefixes.
+An Auto Lambda block never takes parameters of its own — a trailing `{ ... }` block is a block, not a parameterized function literal — so the block's Go signature can be any of `func()` or `func() T` for some result type `T`. Regardless of that shape, category is determined entirely by inspecting the body parameter's **name**:
+
+- Name starts with `__xgo_loop_` → **loop-type**. The parameter's own type must be `func() int`, and the command's own return type must be `int`; any other signature shape is a compile-time error.
+- Name starts with `__xgo_cond_` → **conditional-type**. Same signature requirement as loop-type.
+- Name starts with `__xgo_` but matches neither recognized sub-prefix → **compile-time error**: reserved prefix, category cannot be determined.
+- Any other name → **function-type**. The parameter's own type may be `func()` or `func() T` for any `T`; the command's own return type is unconstrained and, if present, is treated as ordinary data returned to the command's own caller, not as an XGo control-flow status code.
 
 ### Consistency Requirements
 
-| Lambda parameter | Parameter name | Command's own return type | Category | Valid? |
+| Body parameter name | Lambda signature | Command's own return type | Category | Valid? |
 |---|---|---|---|---|
-| `func()` | any | anything (treated as ordinary data, not a status code) | function-type | ✅ |
-| `func() int` | `__xgo_loop_...` | `int` | loop-type | ✅ |
-| `func() int` | `__xgo_cond_...` | `int` | conditional-type | ✅ |
-| `func() int` | neither prefix | any | — | ❌ compile-time error: ambiguous category |
-| `func() int` | `__xgo_loop_...` or `__xgo_cond_...` | no return value, or non-`int` | — | ❌ compile-time error: command's return type must match its lambda parameter's return type |
+| not starting with `__xgo_` | `func()` | any | function-type | ✅ |
+| not starting with `__xgo_` | `func() T` (including `func() int`) | matches `T` (or void, for `func()`) | function-type | ✅ |
+| `__xgo_loop_...` | `func() int` | `int` | loop-type | ✅ |
+| `__xgo_cond_...` | `func() int` | `int` | conditional-type | ✅ |
+| `__xgo_loop_...` or `__xgo_cond_...` | not `func() int` | any | — | ❌ compile-time error: this category requires a `func() int` body parameter |
+| `__xgo_loop_...` or `__xgo_cond_...` | `func() int` | not `int` | — | ❌ compile-time error: command's return type must match its lambda parameter's return type |
+| `__xgo_...` (neither recognized sub-prefix) | any | any | — | ❌ compile-time error: reserved prefix, unrecognized category |
 
 Concretely:
 
@@ -127,9 +139,9 @@ func When(__xgo_autoclosure_cond func() bool, __xgo_cond_body func() int) int {
 }
 ```
 
-Both `RepeatUntil` and `When` share the outer `int`-returning shape, but the `__xgo_loop_`/`__xgo_cond_` prefix on the body parameter tells the compiler which dispatch strategy — described below — to generate at each call site.
+Both `RepeatUntil` and `When` share the outer `int`-returning shape and the `func() int` body-parameter shape, but it is the `__xgo_loop_`/`__xgo_cond_` prefix on the body parameter's *name* — not that shared shape — that tells the compiler which dispatch strategy, described below, to generate at each call site. A third command sharing that exact same `func() int` / `int` shape but naming its body parameter, say, `statusHandler` would be function-type: the shape is compatible with loop-type/conditional-type, but since the name carries none of the reserved prefixes, the compiler leaves the block as an ordinary closure and treats the returned `int` as private data belonging to `statusHandler`'s own implementation.
 
-The guard parameter (`__xgo_autoclosure_cond` above, an ordinary `func() bool` autoclosure unrelated to this proposal) is unaffected by any of this and is unchanged from the base Auto Lambda proposal; only the `func() int` body parameter's name is control-flow-relevant.
+The guard parameter (`__xgo_autoclosure_cond` above, an ordinary `func() bool` autoclosure unrelated to this proposal) is unaffected by any of this and is unchanged from the base Auto Lambda proposal; only the body parameter's name is control-flow-relevant.
 
 ## Compilation Strategy
 
@@ -150,7 +162,7 @@ const (
 )
 ```
 
-A status of `0` means "block finished normally, keep going." This part of the protocol — the constants and the meaning of `0` — is shared by both loop-type and conditional-type; what differs between them is **how the call site interprets a nonzero status**, described next.
+A status of `0` means "block finished normally, keep going." This part of the protocol — the constants and the meaning of `0` — is shared by both loop-type and conditional-type; what differs between them is **how the call site interprets a nonzero status**, described next. This protocol exists only for loop-type and conditional-type blocks; function-type blocks never produce or consume these constants, since their return value (if any) is ordinary closure data private to the command's own implementation.
 
 `return` is rewritten identically for both categories, since in both cases it targets the enclosing XGo function, not the command:
 
@@ -415,7 +427,9 @@ Note `When`'s own implementation is, like `RepeatUntil`, agnostic to which statu
 
 ### Function-Type: No Dispatch Wrapper
 
-A function-type command's block is compiled as an ordinary closure, no `switch` wrapper is generated, and `break`/`continue`/bare `return` at the top level of the block are compile-time errors:
+A function-type command's block is compiled as an ordinary closure: no `switch` wrapper is generated, and `break`/`continue` used at the top level of the block are compile-time errors, because there is no native `for`/`switch`/`select` construct enclosing them within the closure itself. `return`, by contrast, is not rewritten at all for function-type — it keeps its ordinary Go closure meaning: it returns control to whatever invokes the closure (i.e., the command's own implementation, later, not `foo`), and must supply a value matching the closure's own declared result type (nothing, for `func()`; a `T`, for `func() T`).
+
+Framework authors are free to give a function-type command's body parameter a non-`func()` shape — e.g. a return type the framework uses purely for its own bookkeeping. That return value is ordinary closure data, entirely private to the command's own implementation, and has nothing to do with XGo's `return` statement targeting `foo`; this is precisely why it is absent from the status-code protocol described above, which exists only for loop-type and conditional-type.
 
 ```go
 onStart(func() {
@@ -427,15 +441,15 @@ onStart(func() {
 ```go
 onStart {
 	step 1
-	break     // compile error: onStart's lambda parameter is "func()", not "func() int" —
-	          // its block may run after foo has already returned, so it cannot
-	          // participate in break/continue/return at all.
+	break     // compile error: onStart's body parameter is named "cmd", which does not use
+	          // the __xgo_ prefix, so this block is function-type — its block may run after
+	          // foo has already returned, so it cannot participate in break/continue at all.
 }
 ```
 
 ### AST-Level Representation
 
-`LambdaExpr` keeps the `AutoLambda` boolean introduced by the base proposal (recording spelling only). No new field is required at parse time: category is not a syntactic property of the block, it is derived once during type checking, when the compiler resolves the command's function signature — its shape (`func()` vs `func() int`) and, for the latter, its parameter name prefix (`__xgo_loop_` vs `__xgo_cond_`). Implementations may cache the resolved category as an internal flag for the statement-rewriting and call-site-generation passes; this is an implementation detail, not part of the AST's syntactic contract.
+`LambdaExpr` keeps the `AutoLambda` boolean introduced by the base proposal (recording spelling only). No new field is required at parse time: category is not a syntactic property of the block, it is derived once during type checking, when the compiler resolves the command's function signature and inspects the body parameter's name. A `__xgo_loop_` or `__xgo_cond_` prefix determines loop-type or conditional-type respectively, and additionally requires the `func() int` / `int`-return consistency described above; a `__xgo_`-prefixed name matching neither is a compile-time error; any other name determines function-type, independent of the lambda's own signature shape. Implementations may cache the resolved category as an internal flag for the statement-rewriting and call-site-generation passes; this is an implementation detail, not part of the AST's syntactic contract.
 
 ## Worked Example: All Three Categories Together
 
@@ -465,7 +479,7 @@ onStart {
 }
 ```
 
-compiles as: `onStart`'s block is an ordinary closure (function-type, no break/continue/return support), containing three call-scoped statements. `repeatUntil` and `forEver` each get the loop-type dispatch (`case xgo.Break: // no-op`, `case xgo.Continue: goto ...`). `when` gets the conditional-type dispatch — but note that in this particular example, `when`'s block contains no `break`/`continue` at all, so no enclosing-loop resolution is even triggered; that machinery only activates once a user actually writes a bare or labeled `break`/`continue` inside a conditional-type block. Had the `when` block instead read:
+compiles as: `onStart`'s block is an ordinary closure (function-type, since `OnStart`'s body parameter is named `cmd`, not `__xgo_...`), containing three call-scoped statements. `repeatUntil` and `forEver` each get the loop-type dispatch (`case xgo.Break: // no-op`, `case xgo.Continue: goto ...`), since their commands' body parameters use the `__xgo_loop_` prefix. `when` gets the conditional-type dispatch, since `When`'s body parameter uses the `__xgo_cond_` prefix — but note that in this particular example, `when`'s block contains no `break`/`continue` at all, so no enclosing-loop resolution is even triggered; that machinery only activates once a user actually writes a bare or labeled `break`/`continue` inside a conditional-type block. Had the `when` block instead read:
 
 ```go
 when x == 11 {
@@ -480,8 +494,9 @@ this particular `when` statement is **not** lexically inside any `for`/`switch`/
 
 - Function-type commands are entirely unaffected by this proposal; their Auto Lambda blocks remain ordinary closures, exactly as under the base Auto Lambda proposal.
 - Explicit `=> { ... }` call sites are entirely unaffected, for every command, regardless of category.
-- Any Auto-Lambda-eligible command automatically becomes conditional-type or loop-type the moment its Go implementation's lambda parameter is (or is changed to) `func() int` with a matching `int` command return type and a `__xgo_cond_`/`__xgo_loop_`-prefixed parameter name — this falls directly out of the existing signature and parameter name, with nothing else to declare.
-- Changing a command's lambda parameter from `func()` to `func() int` (with an appropriate prefix), or between the `__xgo_cond_` and `__xgo_loop_` prefixes, is a **behavior-changing**, not purely additive, change for existing call sites — a call site using a bare `break`/`continue` that previously failed to compile (or compiled with a different target) will compile with new, different semantics. Framework authors should treat any such change as a semantic version bump, not a patch-level change. Renaming a `__xgo_loop_`-prefixed parameter to `__xgo_cond_`-prefixed (or vice versa) without changing anything else about the implementation is likewise a semantic version bump, since it silently redirects every existing call site's `break`/`continue` target.
+- Any Auto-Lambda-eligible command automatically becomes conditional-type or loop-type the moment its Go implementation's body parameter is renamed to use the `__xgo_cond_` or `__xgo_loop_` prefix — the compiler then requires the matching `func() int` / `int`-return signature described above. Category is entirely a function of that one name, with nothing else to declare.
+- Renaming a command's body parameter into or out of the `__xgo_` namespace, or between the `__xgo_cond_` and `__xgo_loop_` prefixes, is a **behavior-changing**, not purely additive, change for existing call sites — a call site using a bare `break`/`continue` that previously failed to compile (or compiled with a different target, or was ordinary uninterpreted closure code) will compile with new, different semantics after such a rename, even if the lambda's own signature type does not otherwise change. Framework authors should treat any such rename as a semantic version bump, not a patch-level change.
+- Any body parameter name beginning with `__xgo_` that is not covered by this proposal's two recognized sub-prefixes is reserved and rejected at compile time, rather than silently falling back to function-type — this leaves room for future control-flow categories without changing the meaning of existing code.
 - The specific numeric values of the `xgo` status constants, and the `__xgo_loop_`/`__xgo_cond_` parameter name prefixes themselves, are implementation details of the compilation strategy; ordinary XGo users never write them directly (only framework authors implementing new commands do), and they are not part of any source-level compatibility surface for XGo *users* (as opposed to framework *authors*).
 
 ## Open Questions
@@ -489,3 +504,4 @@ this particular `when` statement is **not** lexically inside any `for`/`switch`/
 - **Synthetic label collision and naming.** The conditional-type call site may need to synthesize a label on an enclosing `for`/`switch`/`select` that the user did not label themselves. This proposal assumes such labels can be generated with the same collision-free numbering scheme already used for `_xgo_continue_N`, but does not specify whether the synthetic label is inserted once (and reused if multiple conditional-type blocks inside the same loop need to target it) or generated freshly per use site.
 - **Panics and `recover` inside a control-flow-enabled block.** The status-code protocol only intercepts `break`/`continue`/`return`; a `panic` propagates as an ordinary Go panic. Left to the runtime-support-package design.
 - **Should `return v1, v2, ...` avoid boxing when `foo` has named results?** Still open, and applies identically to both loop-type and conditional-type.
+- **Tooling for reserved-prefix errors.** When the compiler rejects a body parameter name that starts with `__xgo_` but matches neither recognized sub-prefix, should it suggest the nearest valid prefix, or suggest dropping the `__xgo_` prefix entirely to fall back to function-type? Left to implementation/tooling.
