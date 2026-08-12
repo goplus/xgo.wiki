@@ -63,11 +63,9 @@ Four different commands appear here: `onStart`, `repeatUntil`, `when`, and `forE
 | **Conditional-type** | `func() int`, command returns `int` | must start with `__xgo_cond_` | the loop **lexically enclosing the whole command call** (not the command itself) | the enclosing XGo function (e.g. `foo`) | `when` |
 | **Loop-type** | `func() int`, command returns `int` | must start with `__xgo_loop_` | **the command's own loop** | the enclosing XGo function (e.g. `foo`) | `repeatUntil`, `times`, `forEver` |
 
-The dividing line between function-type and the other two is the same as in earlier drafts of this proposal: whether the block's entire lifetime is nested inside the command's own call (synchronous), or the block is handed off to run later as an event callback (deferred). See [What Determines Function-Type vs. the Other Two](#what-determines-function-type-vs-the-other-two) below.
+The dividing line between function-type and the other two is whether the block's entire lifetime is nested inside the command's own call (synchronous), or the block is handed off to run later as an event callback (deferred). See [What Determines Function-Type vs. the Other Two](#what-determines-function-type-vs-the-other-two) below.
 
-The dividing line between conditional-type and loop-type is new: **both take `func() int`, and the compiler cannot tell them apart from the signature's shape alone**, since `func() int` is `func() int` either way. So this proposal additionally requires the body parameter's name to declare which of the two the command author means: `__xgo_loop_`-prefixed for loop-type, `__xgo_cond_`-prefixed for conditional-type. This is a real, compiler-checked requirement — not documentation-only convention — because it is the only signal that determines how `break`/`continue` inside the block are compiled.
-
-> This treats the parameter name as part of the command's control-flow-relevant API surface, which is unusual for Go (parameter names are not normally load-bearing). This is called out explicitly as an [Open Question](#open-questions) below, since it is a real departure from how Go signatures are normally read.
+The dividing line between conditional-type and loop-type is different: **both take `func() int`, and the compiler cannot tell them apart from the signature's shape alone**, since `func() int` is `func() int` either way. So this proposal additionally requires the body parameter's name to declare which of the two the command author means: `__xgo_loop_`-prefixed for loop-type, `__xgo_cond_`-prefixed for conditional-type. This is a real, compiler-checked requirement — not documentation-only convention — because it is the only signal that determines how `break`/`continue` inside the block are compiled.
 
 ### Why Conditional-Type Needs to Exist Separately From Loop-Type
 
@@ -85,7 +83,7 @@ for {
 }
 ```
 
-a user writing `break` here is reading `when { ... }` exactly as they would read a native `if x == 11 { ... }` block — and a native `break` inside a native `if` breaks the nearest enclosing `for`/`switch`/`select`, which is `outer`, not the `if`. `when` should behave identically. Treating `when` as loop-type (as an earlier draft of this proposal did) would make `break` a no-op that merely stops evaluating `when`'s own block — which is indistinguishable from `when`'s block simply finishing normally, and is never what the user means. Conditional-type exists to give `break`/`continue` the correct target — the loop actually surrounding the `when` statement — for commands whose block is not itself loop-shaped.
+a user writing `break` here is reading `when { ... }` exactly as they would read a native `if x == 11 { ... }` block — and a native `break` inside a native `if` breaks the nearest enclosing `for`/`switch`/`select`, which is `outer`, not the `if`. `when` should behave identically. Treating `when` as loop-type would make `break` a no-op that merely stops evaluating `when`'s own block — which is indistinguishable from `when`'s block simply finishing normally, and is never what the user means. Conditional-type exists to give `break`/`continue` the correct target — the loop actually surrounding the `when` statement — for commands whose block is not itself loop-shaped.
 
 ## What Determines Function-Type vs. the Other Two
 
@@ -163,7 +161,7 @@ A status of `0` means "block finished normally, keep going." This part of the pr
 
 ### Loop-Type Dispatch: `break`/`continue` Target the Command's Own Loop
 
-This is unchanged from earlier drafts of this proposal. Inside a loop-type block:
+Inside a loop-type block:
 
 | User writes | Compiles to |
 |---|---|
@@ -288,7 +286,7 @@ Note `When`'s own implementation is, like `RepeatUntil`, agnostic to which statu
 
 ### Function-Type: No Dispatch Wrapper
 
-Unchanged from earlier drafts. A function-type command's block is compiled as an ordinary closure, no `switch` wrapper is generated, and `break`/`continue`/bare `return` at the top level of the block are compile-time errors:
+A function-type command's block is compiled as an ordinary closure, no `switch` wrapper is generated, and `break`/`continue`/bare `return` at the top level of the block are compile-time errors:
 
 ```go
 onStart(func() {
@@ -359,8 +357,7 @@ this particular `when` statement is **not** lexically inside any `for`/`switch`/
 
 ## Open Questions
 
-- **Using a parameter name prefix as a compiler-checked signal is unusual.** Go signatures do not normally treat parameter names as semantically load-bearing — two functions differing only in parameter names are the same type. This proposal deliberately breaks that convention for exactly one parameter (the `func() int` body parameter of a control-flow-enabled command), because there is no other available signal in the signature to distinguish loop-type from conditional-type. Alternatives not adopted here, and why: (a) a second explicit boolean/enum argument to the command function itself — rejected because it would need to be threaded through by every framework author and is easy to get wrong silently; (b) a build tag or struct-tag-like annotation on the command function — no such mechanism exists for plain functions in Go; (c) named result types instead of parameter names (e.g. `func() xgo.LoopStatus` vs `func() xgo.CondStatus`) — this is arguably cleaner (it puts the signal in the type system rather than in a string-matched identifier) but doubles the number of well-known types the runtime-support package must define and forces every command author to import and spell out one or the other explicitly at every parameter declaration. Left open pending experience with real framework code; the named-result-type alternative in particular deserves reconsideration if the parameter-name convention proves error-prone in practice.
 - **Conditional-type nested inside loop-type (or another conditional-type).** When a conditional-type call (like `when`) is nested inside a loop-type command's block (like `repeatUntil`), a bare `break`/`continue` inside the `when` should presumably resolve to the *nearest* enclosing loop — which may now be `repeatUntil`'s own (simulated, non-native) loop rather than any real Go `for`. The call-site resolution described above only knows how to target **real** `for`/`switch`/`select` statements by emitting a labeled `break`/`continue`; it does not yet describe how to target an enclosing loop-type block, which has no native Go loop construct to label at all. Resolving this likely requires the inner conditional-type dispatch to detect this case and, instead of emitting a labeled `break`/`continue`, **propagate the status code upward** by `return`ing it directly from within the enclosing loop-type block's own `func() int` body (since both categories share the same status-code protocol, this is at least representable — `return xgo.Break` from inside `repeatUntil`'s `__xgo_loop_body` would correctly stop `repeatUntil`'s own loop, achieving the right *observable* effect even though it's arrived at differently than a normal loop-type `break`). This proposal does not yet specify the general algorithm for detecting this nesting case, computing which enclosing construct (native loop vs. loop-type block) is truly nearest when both are candidates, or handling further nesting (conditional-type inside conditional-type inside loop-type, etc.).
 - **Synthetic label collision and naming.** The conditional-type call site may need to synthesize a label on an enclosing `for`/`switch`/`select` that the user did not label themselves. This proposal assumes such labels can be generated with the same collision-free numbering scheme already used for `_xgo_continue_N`, but does not specify whether the synthetic label is inserted once (and reused if multiple conditional-type blocks inside the same loop need to target it) or generated freshly per use site.
-- **Panics and `recover` inside a control-flow-enabled block.** Unchanged from earlier drafts: the status-code protocol only intercepts `break`/`continue`/`return`; a `panic` propagates as an ordinary Go panic. Left to the runtime-support-package design.
-- **Should `return v1, v2, ...` avoid boxing when `foo` has named results?** Unchanged from earlier drafts — still open, applies identically to both loop-type and conditional-type.
+- **Panics and `recover` inside a control-flow-enabled block.** The status-code protocol only intercepts `break`/`continue`/`return`; a `panic` propagates as an ordinary Go panic. Left to the runtime-support-package design.
+- **Should `return v1, v2, ...` avoid boxing when `foo` has named results?** Still open, and applies identically to both loop-type and conditional-type.
