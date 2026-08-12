@@ -1,5 +1,3 @@
-# Control-Flow Propagation for Auto-Lambda-Enabled Commands
-
 This proposal extends the [Auto Lambda](https://github.com/goplus/xgo/issues/2828) parser-level sugar with a codegen-level companion feature. Auto Lambda itself is purely syntactic; this proposal is about what happens inside an Auto Lambda block once `break`, `continue`, and `return` are used.
 
 ## Background
@@ -65,7 +63,7 @@ Four different commands appear here: `onStart`, `repeatUntil`, `when`, and `forE
 | **Conditional-type** | must start with `__xgo_cond_` | `func() int` | `int` | the loop **lexically enclosing the whole command call** (not the command itself) | the enclosing XGo function (e.g. `foo`) | `when` |
 | **Loop-type** | must start with `__xgo_loop_` | `func() int` | `int` | **the command's own loop** | the enclosing XGo function (e.g. `foo`) | `repeatUntil`, `times`, `forEver` |
 
-The dividing line between function-type and the other two is *conceptual*, and is about whether the block's entire lifetime is nested inside the command's own call (synchronous), or the block is handed off to run later as an event callback (deferred) — see [What Motivates the Three Categories](#what-motivates-the-three-categories) below. But that conceptual line is not, by itself, something the compiler can detect from a signature: a function-type block is not restricted to returning nothing. A framework author may give a function-type command's body parameter a return type of `int` (or any other type) purely for the command's own private bookkeeping, with no relationship whatsoever to XGo control flow — a block shaped `func() int` is therefore not sufficient, on its own, to distinguish "this is loop-type or conditional-type dispatch" from "this happens to be a function-type callback that returns an `int` for unrelated reasons." Signature shape alone cannot separate function-type from the other two.
+The dividing line between function-type and the other two is *conceptual*, and is about whether the block's entire lifetime is nested inside the command's own call (synchronous), or the block is handed off to run later as an event callback (deferred) — see What Motivates the Three Categories below. But that conceptual line is not, by itself, something the compiler can detect from a signature: a function-type block is not restricted to returning nothing. A framework author may give a function-type command's body parameter a return type of `int` (or any other type) purely for the command's own private bookkeeping, with no relationship whatsoever to XGo control flow — a block shaped `func() int` is therefore not sufficient, on its own, to distinguish "this is loop-type or conditional-type dispatch" from "this happens to be a function-type callback that returns an `int` for unrelated reasons." Signature shape alone cannot separate function-type from the other two.
 
 This proposal therefore uses the body parameter's **name**, and only the name, as the sole discriminator for **all three** categories:
 
@@ -119,8 +117,7 @@ An Auto Lambda block never takes parameters of its own — a trailing `{ ... }` 
 
 | Body parameter name | Lambda signature | Command's own return type | Category | Valid? |
 |---|---|---|---|---|
-| not starting with `__xgo_` | `func()` | any | function-type | ✅ |
-| not starting with `__xgo_` | `func() T` (including `func() int`) | matches `T` (or void, for `func()`) | function-type | ✅ |
+| not starting with `__xgo_` | `func()` or `func() T` for any `T` | any | function-type | ✅ |
 | `__xgo_loop_...` | `func() int` | `int` | loop-type | ✅ |
 | `__xgo_cond_...` | `func() int` | `int` | conditional-type | ✅ |
 | `__xgo_loop_...` or `__xgo_cond_...` | not `func() int` | any | — | ❌ compile-time error: this category requires a `func() int` body parameter |
