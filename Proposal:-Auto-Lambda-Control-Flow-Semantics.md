@@ -27,13 +27,35 @@ Auto Lambda lets `repeatUntil x > 10 { ... }` be written without `=>`, but the b
 
 If the block were compiled as a naive closure, `break`/`continue` would simply be illegal (there is no enclosing `for`/`switch`/`select` *inside* the closure), and `return v1, v2, ...` would return from the anonymous closure itself — which discards the values, since `repeatUntil`'s implementation does not know what to do with an arbitrary `(T1, T2, ...)` tuple. Control would fall back to wherever `repeatUntil` itself returns to (i.e. back into `foo`, at the call site), not out of `foo` entirely as the user's `return` statement visually suggests.
 
-Auto Lambda commands that are conceptually **loops or control constructs** (`repeatUntil`, `times`, `forEver`, and similarly-shaped future commands) need `break`, `continue`, and `return` inside their block to behave as if the block were inlined native XGo control flow — not as if it were an ordinary closure body. This proposal defines that behavior and the compilation strategy that implements it.
+Certain Auto Lambda commands need `break`, `continue`, and `return` inside their block to behave as if the block were inlined native XGo control flow — not as if it were an ordinary closure body. This proposal defines that behavior, precisely which commands qualify, and the compilation strategy that implements it.
 
 ## Non-Goals
 
 - This proposal does not change the parsing rules defined by Auto Lambda.
 - This proposal does not give explicit-lambda call sites (`=> { ... }`) any new control-flow behavior, regardless of which command they call. Explicit lambdas always keep ordinary Go closure semantics, exactly as today.
 - This does not introduce a general "inline block" or macro-expansion mechanism to XGo. The block is still compiled as a real closure; only the interpretation of `break`/`continue`/`return` inside it changes, for a specific class of signatures, via the mechanism described below.
+
+## Motivating Example
+
+Before defining the rule precisely, consider a single `onStart` block that mixes several different Auto-Lambda-enabled commands:
+
+```go
+onStart {
+	x := 1
+	repeatUntil x > 10 {
+		echo "Hi"
+		x++
+	}
+	when x == 11 {
+		echo "x = 11"
+	}
+	forEver {
+		step 1
+	}
+}
+```
+
+Four different commands appear here: `onStart`, `repeatUntil`, `when`, and `forEver`. Intuitively, `onStart`'s block should be treated as an ordinary function body — an event handler that XGo hands off to run later. `repeatUntil`, `when`, and `forEver`, by contrast, should be treated as if their blocks were inlined `BlockStmt`s directly into the surrounding code, with `break`/`continue`/`return` behaving accordingly. This proposal defines exactly how the compiler tells these two groups apart.
 
 ## The Core Distinction
 
@@ -45,7 +67,19 @@ Auto Lambda commands that are conceptually **loops or control constructs** (`rep
 | `return v1, v2, ...` inside the block | Returns from the closure itself, with the closure's own declared result types | Returns from the **enclosing XGo function** (e.g. `foo`), with `foo`'s declared result types |
 | Values captured from the enclosing scope | Standard closure capture | Standard closure capture (unchanged) |
 
-In short: **explicit lambdas are lambdas; Auto Lambda blocks whose command expects a `func() int` body are loops that happen to be implemented with a lambda.** Whether an Auto Lambda block gets loop-like control flow is not a spelling choice — it falls directly out of the Go signature the command author already wrote.
+In short: **explicit lambdas are lambdas; Auto Lambda blocks whose command expects a `func() int` body are statements that happen to be implemented with a lambda.** Whether an Auto Lambda block gets statement-like control flow is not a spelling choice — it falls directly out of the Go signature the command author already wrote.
+
+## What Actually Determines `func()` vs `func() int`
+
+It is tempting to read the two shapes as "loop" vs "not a loop." **That reading is wrong.** The real criterion is about *when and how many times the block runs relative to the enclosing call*, not whether the command happens to repeat:
+
+- **Synchronous, call-scoped commands** — the block runs zero or more times, but strictly *during* the call to the command function, and the command function does not return to its caller until the block is done running for this invocation. `repeatUntil`, `times`, `forEver`, and `when` are all in this category: `when`'s block runs at most once, `forEver`'s runs indefinitely, but in both cases every execution of the block happens while `foo`'s stack frame for that statement is still live. These commands take `func() int` and are control-flow-enabled — it is meaningful and safe for `return` inside the block to unwind all the way out of `foo`, because `foo` is still on the stack the whole time the block could possibly run. The compiler treats such a block as if it were a `BlockStmt` inlined at the call site.
+
+- **Deferred / event-driven commands** — the block is *stored* by the command (e.g. as an event handler) and invoked later, possibly zero or many times, on its own schedule, generally after the call to the command function itself has already returned. `onStart` and `onKey` are in this category. By the time such a block actually runs, `foo` may have already returned — there is no meaningful "return from `foo`" to unwind to, and no meaningful "break out of foo's enclosing loop" either. These commands must take plain `func()`, and their blocks keep ordinary Go closure semantics, exactly as under the base Auto Lambda proposal. The compiler treats such a block as an ordinary function literal.
+
+So the question a framework author should ask when choosing their lambda parameter's signature is not "does my command loop?" but: **is the block's entire lifetime nested inside my own function call, or do I hand it off to run independently?** The former is `func() int`; the latter is `func()`. Whether the command happens to be loop-shaped, conditional-shaped, or run-once is a separate question — `when` is control-flow-enabled despite not being a loop at all (see below).
+
+Applying this to the motivating example: `onStart`'s block is handed off to run later as an event callback, so it is a plain `func()` and is treated as a function body. `repeatUntil`, `when`, and `forEver`'s blocks all execute synchronously within the current call, so they are `func() int` and are each treated as an inlined `BlockStmt`, with `break`/`continue`/`return` rewritten per the protocol below.
 
 ## Determining Control-Flow Eligibility From the Lambda's Signature
 
@@ -56,8 +90,8 @@ An Auto Lambda block never takes parameters of its own — a trailing `{ ... }` 
 
 No other shape is meaningful for an Auto Lambda block, so eligibility is decided by which of these two shapes the command's implementation declares for its lambda parameter:
 
-- **Lambda parameter is `func()`** → the Auto Lambda block behaves exactly like an ordinary closure. `break`, `continue`, and bare `return` at the top level of the block are **rejected at compile time** (unless they are inside a real nested `for`/`switch`/`select`/function literal within the block, where they retain their normal Go meaning). This is identical, in effect, to what the explicit `=> { ... }` form already does — Auto Lambda syntax here is sugar over spelling only, exactly as the base proposal originally intended.
-- **Lambda parameter is `func() int`** → the Auto Lambda block is control-flow-enabled. `break`, `continue`, and `return` at the top level of the block are rewritten using the status-code protocol described below.
+- **Lambda parameter is `func()`** → the block is a genuine function literal handed to the command (typically to be invoked later, as for `onStart`/`onKey`). The Auto Lambda block behaves exactly like an ordinary closure. `break`, `continue`, and bare `return` at the top level of the block are **rejected at compile time** (unless they are inside a real nested `for`/`switch`/`select`/function literal within the block, where they retain their normal Go meaning). This is identical, in effect, to what the explicit `=> { ... }` form already does — Auto Lambda syntax here is sugar over spelling only, exactly as the base proposal originally intended.
+- **Lambda parameter is `func() int`** → the block is treated as an inlined `BlockStmt`, run synchronously within the command's own call. `break`, `continue`, and `return` at the top level of the block are rewritten using the status-code protocol described below.
 
 ### Consistency Requirement: the Command's Own Return Type
 
@@ -109,12 +143,12 @@ A status of `0` means "block finished normally, keep going" (i.e. none of `break
 
 **`break` has two forms, rewritten differently, depending on whether it carries a label:**
 
-- **Bare `break`** rewrites to `return xgo.Break`, and means "stop the current command's own loop."
+- **Bare `break`** rewrites to `return xgo.Break`, and means "stop the current command's own loop" (or, for a non-looping command like `when`, "skip the rest of this block" — see the `when` example below).
 - **`break label`** rewrites to `return xgo.BreakLabel + N`, where `label` must name a real enclosing `for`/`switch`/`select` statement that lexically contains the *entire Auto Lambda call* in the original source — not merely the block, since the block itself is compiled into a separate closure with no visibility into labels declared outside it. Because a single control-flow-enabled block may reference more than one distinct outer label, each distinct label is assigned a compiler-generated index `N`, starting at `0`, in order of first appearance within that block; the call site then gets one `case xgo.BreakLabel + N:` per distinct label, each containing the actual `break label` Go statement. These indices are local to a single generated call site — a different control-flow-enabled block starts renumbering from `0` again, since the case values only need to be unique within that block's own `switch`. A `break label` referencing a label that does not genuinely enclose the call site is a compile-time error, exactly as Go itself rejects an undefined or out-of-scope label.
 
 **`continue` has two forms, rewritten differently, depending on whether it carries a label:**
 
-- **Bare `continue`** rewrites to `return xgo.Continue`, and means "next iteration of the current command's own loop."
+- **Bare `continue`** rewrites to `return xgo.Continue`, and means "next iteration of the current command's own loop." See the Open Question below on what this means for non-looping commands such as `when`.
 - **`continue label`** rewrites to `return xgo.ContinueLabel - N`, where `label` must name a real enclosing `for`/`switch`/`select` statement that lexically contains the *entire Auto Lambda call*, exactly as for `break label`. The call site gets a matching `case xgo.ContinueLabel - N:` containing the actual `continue label` Go statement. `N` is assigned per distinct label, starting at `0`, counted separately for `break label` and `continue label` — so a label referenced by both a `break label` and a `continue label` within the same block gets index `0` in each of the two `BreakLabel`/`ContinueLabel` numbering sequences, as in the worked example below, where `outer` is the only label used either way and so is index `0` for both `break outer` and `continue outer`.
 
 | User writes | Compiles to |
@@ -252,15 +286,16 @@ This means command implementers do not need any special-case code to support `br
 
 ### For Commands Without the `int` Prototype
 
-For a command like `forEver` or `onKey` whose lambda parameter is plain `func()` (no result), the call site is generated exactly as under the base Auto Lambda proposal — a direct call passing an ordinary closure, with no `switch`/`goto` wrapper, and no rewriting of `break`/`continue`/`return` inside the block:
+For a deferred/event-driven command like `onStart` or `onKey`, whose lambda parameter is plain `func()`, the call site is generated exactly as under the base Auto Lambda proposal — a direct call passing an ordinary closure, with no `switch`/`goto` wrapper, and no rewriting of `break`/`continue`/`return` inside the block:
 
 ```go
-forEver(func() {
+onStart(func() {
+	x := 1
 	step 1
 })
 ```
 
-A `break`, `continue`, or bare `return` written at the top level of this block is a compile-time error, with a diagnostic pointing out that the command's lambda parameter is `func()`, not `func() int`, and therefore does not support loop-style control flow — the same error a user would get writing the equivalent explicit `forEver => { break }`.
+A `break`, `continue`, or bare `return` written at the top level of this block is a compile-time error, with a diagnostic pointing out that the command's lambda parameter is `func()`, not `func() int`, and therefore its block is not guaranteed to run while the enclosing function is still on the stack — the same error a user would get writing the equivalent explicit `onStart => { break }`.
 
 ### AST-Level Representation
 
@@ -276,13 +311,14 @@ func RepeatUntil(__xgo_autoclosure_cond func() bool, body func() int) int { ... 
 
 `foo` from the Call-Site Dispatch section compiles to the Go shown there, **because** `RepeatUntil`'s `body` parameter is `func() int` and `RepeatUntil` itself returns `int`. The compiler determined this purely by looking at `RepeatUntil`'s signature.
 
-Contrast this with a command whose lambda has no result, e.g. `forEver(cmd func())`:
+Contrast this with a deferred command whose lambda has no result, e.g. `onStart(cmd func())`:
 
 ```go
-forEver {
+onStart {
 	step 1
-	break     // compile error: forEver's block does not support break/continue/return,
-	          // because forEver's lambda parameter is "func()", not "func() int"
+	break     // compile error: onStart's block does not support break/continue/return,
+	          // because onStart's lambda parameter is "func()", not "func() int" —
+	          // its block may run after foo has already returned.
 }
 ```
 
@@ -300,6 +336,52 @@ repeatUntil x > 10, => {
 
 Here `break` is illegal because the block is an ordinary closure with no enclosing loop of its own — exactly as it would be for any other Go/XGo closure. This is the intended, unchanged behavior for explicit lambdas no matter what the command's Go signature looks like, and is why the two spellings are *not* interchangeable once control-flow statements are involved.
 
+### A Non-Loop Control-Flow-Enabled Command: `when`
+
+`when` demonstrates that control-flow-enabled does not mean loop-shaped. Its implementation runs `body` at most once per call:
+
+```go
+func When(__xgo_autoclosure_cond func() bool, body func() int) int {
+	if !__xgo_autoclosure_cond() {
+		return 0
+	}
+	return body()
+}
+```
+
+Given:
+
+```go
+when x == 11 {
+	echo "x = 11"
+	if verbose {
+		break          // bail out of the rest of this when-block early
+	}
+	echo "done"
+}
+```
+
+this compiles the same way any other `func() int` block does:
+
+```go
+switch When(
+	func() bool { return x == 11 },
+	func() int {
+		echo("x = 11")
+		if verbose {
+			return xgo.Break
+		}
+		echo("done")
+		return 0
+	},
+) {
+case xgo.Break:
+	// no-op — falls through to the code after the when statement
+}
+```
+
+Because `When`'s block runs at most once, `break` simply means "skip the rest of this block," which is the only sensible reading available — there is no next iteration to skip to, so `continue` and `break` end up observably identical for `when`. The compiler does not special-case this: it still emits distinct `xgo.Break` / `xgo.Continue` statuses and a generic dispatch, exactly as for a genuine loop. See the Open Question below on `continue`'s retry semantics for non-looping commands.
+
 ## Compatibility
 
 - Commands whose lambda parameter is plain `func()` are entirely unaffected by this proposal; their Auto Lambda blocks remain ordinary closures, exactly as under the base Auto Lambda proposal.
@@ -314,3 +396,4 @@ Here `break` is illegal because the block is an ordinary closure with no enclosi
 - **Panics and `recover` inside a control-flow-enabled block.** The status-code protocol only intercepts `break`/`continue`/`return`; a `panic` inside the block still propagates as an ordinary Go panic through the closure and the command function. Whether command implementations like `RepeatUntil` are expected to `recover` and re-panic in a way that preserves the illusion of "this is inlined code" (e.g. for stack traces) is left for the runtime-support-package design, not the language proposal.
 - **Should `return v1, v2, ...` also avoid boxing when `foo` has named results?** The bare-`return` case avoids `SetRetVal`/`RetVal` entirely by assigning directly into `foo`'s named results and using `xgo.Return`. It's an open question whether `return v1, v2, ...` (the expression-list form) should similarly be rewritten as an assignment into named results followed by `xgo.Return`, when `foo`'s results happen to be named — this would avoid the boxing round trip for `ReturnVals` in that case, at the cost of a more complex rewriting rule that depends on whether `foo`'s results are named.
 - **Should the `int`-returning convention be widened to a named type?** Requiring the literal type `int` (rather than, say, a defined type like `xgo.Status`) keeps the rule simple to state ("lambda parameter is `func()` or `func() int`, nothing else") but offers no type-level protection against a command author accidentally using `int` for an unrelated purpose. Left open pending experience with real framework code.
+- **`continue`'s retry semantics for non-looping control-flow-enabled commands.** The call-site dispatch always places the `_xgo_continue_N:` label immediately before the `switch` that calls the command function, and `case xgo.Continue: goto _xgo_continue_N` re-executes that call from scratch — re-evaluating the command's own condition argument, if any, and invoking the body again. This is exactly the desired behavior for loop-shaped commands (`repeatUntil`, `times`, `forEver`), but for a one-shot command like `when`, it means a user-written `continue` does not merely "skip to the end of the block" the way `break` does — it causes `When`'s condition to be re-checked and, if still true, the block to run *again*, effectively turning `when` into an ad-hoc loop. This may be surprising and is not obviously desirable. Possible resolutions, none yet chosen: (a) leave it as-is and document that `continue` is discouraged inside non-looping commands' blocks; (b) make `continue` a compile-time error for such commands, which would require the compiler or framework author to declare "this command doesn't loop" through some means beyond the `func()`/`func() int` signature alone; (c) give `continue` the same no-op call-site behavior as `break` whenever the compiler can prove the command has no loop (undecidable in general, so likely only viable via an explicit opt-in from the framework author).
