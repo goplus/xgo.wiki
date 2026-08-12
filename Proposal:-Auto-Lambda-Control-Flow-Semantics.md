@@ -63,7 +63,7 @@ Four different commands appear here: `onStart`, `repeatUntil`, `when`, and `forE
 | **Conditional-type** | `func() int`, command returns `int` | must start with `__xgo_cond_` | the loop **lexically enclosing the whole command call** (not the command itself) | the enclosing XGo function (e.g. `foo`) | `when` |
 | **Loop-type** | `func() int`, command returns `int` | must start with `__xgo_loop_` | **the command's own loop** | the enclosing XGo function (e.g. `foo`) | `repeatUntil`, `times`, `forEver` |
 
-The dividing line between function-type and the other two is whether the block's entire lifetime is nested inside the command's own call (synchronous), or the block is handed off to run later as an event callback (deferred). See What Determines Function-Type vs. the Other Two below.
+The dividing line between function-type and the other two is whether the block's entire lifetime is nested inside the command's own call (synchronous), or the block is handed off to run later as an event callback (deferred). See [What Determines Function-Type vs. the Other Two](#what-determines-function-type-vs-the-other-two) below.
 
 The dividing line between conditional-type and loop-type is different: **both take `func() int`, and the compiler cannot tell them apart from the signature's shape alone**, since `func() int` is `func() int` either way. So this proposal additionally requires the body parameter's name to declare which of the two the command author means: `__xgo_loop_`-prefixed for loop-type, `__xgo_cond_`-prefixed for conditional-type. This is a real, compiler-checked requirement — not documentation-only convention — because it is the only signal that determines how `break`/`continue` inside the block are compiled.
 
@@ -172,31 +172,106 @@ Inside a loop-type block:
 
 where `label` must name a real enclosing `for`/`switch`/`select` statement that lexically contains the *entire Auto Lambda call*.
 
-At the call site, the call to the loop-type command is wrapped in a `switch` with a `goto`-based continue label:
+At the call site, the call to the loop-type command is wrapped in a `switch` with a `goto`-based continue label. Applying the rewrite rules above to a concrete example — a real enclosing labeled loop, a bare `break`, a labeled `break outer`, a bare `continue`, a labeled `continue outer`, a value-returning `return`, and a named-result bare `return`:
 
 ```go
-_xgo_continue_1:
-switch RepeatUntil(
-	func() bool { return x > 10 },
-	func() int {
-		/* body, break/continue/return rewritten as above */
-	},
-) {
-case xgo.Break:
-	// no-op — the command's own loop is over; fall through to the next statement
-case xgo.BreakLabel + 0:
-	break outer
-case xgo.Continue:
-	goto _xgo_continue_1
-case xgo.ContinueLabel - 0:
-	continue outer
-case xgo.Return:
-	return
-case xgo.ReturnVals:
-	_xgo_ret := xgo.RetVal().(struct{ ... })
-	return _xgo_ret.v1, _xgo_ret.v2, ...
+func foo(...) (ret1 T1, ret2 T2, ...) {
+	x := 0
+outer:
+	for {
+		repeatUntil x > 10 {
+			x = modify(x)
+			if cond1(x) {
+				break
+			}
+			if cond2(x) {
+				break outer
+			}
+			if cond3(x) {
+				continue
+			}
+			if cond4(x) {
+				continue outer
+			}
+			if cond5(x) {
+				return v1, v2, ...
+			}
+			if cond6(x) {
+				ret1, ret2, ... = v1, v2, ...
+				return
+			}
+		}
+	}
+	return ...
 }
 ```
+
+compiles to:
+
+```go
+import "github.com/qiniu/x/xgo"
+
+func foo(...) (ret1 T1, ret2 T2, ...) {
+	x := 0
+outer:
+	for {
+	_xgo_continue_1:
+		switch RepeatUntil(
+			func() bool {
+				return x > 10
+			},
+			func() int {
+				x = modify(x)
+				if cond1(x) {
+					return xgo.Break
+				}
+				if cond2(x) {
+					return xgo.BreakLabel + 0 // break outer
+				}
+				if cond3(x) {
+					return xgo.Continue
+				}
+				if cond4(x) {
+					return xgo.ContinueLabel - 0 // continue outer
+				}
+				if cond5(x) {
+					xgo.SetRetVal(struct{v1 T1; v2 T2; ...}{v1, v2, ...})
+					return xgo.ReturnVals
+				}
+				if cond6(x) {
+					ret1, ret2, ... = v1, v2, ...
+					return xgo.Return
+				}
+				return 0
+			},
+		) {
+		case xgo.Break:
+			// no-op — falls through to the code after the loop
+		case xgo.BreakLabel + 0:
+			break outer
+		case xgo.Continue:
+			goto _xgo_continue_1
+		case xgo.ContinueLabel - 0:
+			continue outer
+		case xgo.Return:
+			return
+		case xgo.ReturnVals:
+			_xgo_ret := xgo.RetVal().(struct{v1 T1; v2 T2; ...})
+			return _xgo_ret.v1, _xgo_ret.v2, ...
+		}
+	}
+	return ...
+}
+```
+
+Every `break`/`continue`/`return` in the `repeatUntil` block has been rewritten per the table above, and the call to `RepeatUntil` is wrapped in the `switch`/`goto _xgo_continue_1` dispatch shown here. Note in particular:
+
+- `cond2`'s `break outer` becomes `return xgo.BreakLabel + 0` inside the closure — since `outer` is the first (and only) label this block breaks to, it is assigned index `0` — and the matching `case xgo.BreakLabel + 0:` executes the real `break outer` statement back in `foo`'s own scope, which is the only place that label is actually visible.
+- `cond4`'s `continue outer` becomes `return xgo.ContinueLabel - 0` — `outer` is likewise the first (and only) label this block continues to, so it gets index `0` in the separate `ContinueLabel` numbering — and `case xgo.ContinueLabel - 0:` executes the real `continue outer` statement in `foo`'s scope.
+- `cond6` assigns `v1, v2, ...` directly into `foo`'s named results `ret1, ret2, ...` from inside the closure (an ordinary captured-variable assignment, not part of the rewriting), and only the trailing bare `return` is rewritten, to `return xgo.Return`. The call site's `case xgo.Return:` then does a bare `return`, which returns whatever `ret1, ret2, ...` were just set to.
+- `cond5`'s `return v1, v2, ...` still goes through the `SetRetVal`/`RetVal` boxing round trip, since it supplies an explicit expression list rather than reusing `foo`'s named results.
+
+Everything outside the `repeatUntil` block — the `x := 0` initialization, the enclosing `outer:` loop, and the trailing `return ...` — is untouched by this rewriting and compiles exactly as written. The label `_xgo_continue_1` (rather than a fixed name) ensures that multiple loop-type Auto Lambda blocks within the same function, including nested ones, each get a distinct, compiler-generated continue label (`_xgo_continue_2`, `_xgo_continue_3`, ...) with no risk of collision; the same numbering-from-a-fresh-block principle applies to `BreakLabel + N` indices, as noted above.
 
 `case xgo.Break` is a **no-op**, and `case xgo.Continue` does a **`goto`**, because bare `break`/`continue` target the command's own (simulated) loop, which has no real Go `for` construct at the call site — the loop lives inside `RepeatUntil`'s own implementation and is simulated at the call site purely through this dispatch.
 
