@@ -27,17 +27,15 @@ Auto Lambda lets `repeatUntil x > 10 { ... }` be written without `=>`, but the b
 
 If the block were compiled as a naive closure, `break`/`continue` would simply be illegal (there is no enclosing `for`/`switch`/`select` *inside* the closure), and `return v1, v2, ...` would return from the anonymous closure itself — which discards the values, since `repeatUntil`'s implementation does not know what to do with an arbitrary `(T1, T2, ...)` tuple. Control would fall back to wherever `repeatUntil` itself returns to (i.e. back into `foo`, at the call site), not out of `foo` entirely as the user's `return` statement visually suggests.
 
-Certain Auto Lambda commands need `break`, `continue`, and `return` inside their block to behave as if the block were inlined native XGo control flow — not as if it were an ordinary closure body. This proposal defines that behavior, precisely which commands qualify, and the compilation strategy that implements it.
+Certain Auto Lambda commands need `break`, `continue`, and `return` inside their block to behave as if the block were inlined native XGo control flow — not as if it were an ordinary closure body. This proposal defines that behavior, precisely which commands qualify and how, and the compilation strategy that implements it.
 
 ## Non-Goals
 
 - This proposal does not change the parsing rules defined by Auto Lambda.
 - This proposal does not give explicit-lambda call sites (`=> { ... }`) any new control-flow behavior, regardless of which command they call. Explicit lambdas always keep ordinary Go closure semantics, exactly as today.
-- This does not introduce a general "inline block" or macro-expansion mechanism to XGo. The block is still compiled as a real closure; only the interpretation of `break`/`continue`/`return` inside it changes, for a specific class of signatures, via the mechanism described below.
+- This does not introduce a general "inline block" or macro-expansion mechanism to XGo. The block is still compiled as a real closure; only the interpretation of `break`/`continue`/`return` inside it changes, for specific classes of signatures, via the mechanism described below.
 
 ## Motivating Example
-
-Before defining the rule precisely, consider a single `onStart` block that mixes several different Auto-Lambda-enabled commands:
 
 ```go
 onStart {
@@ -55,71 +53,91 @@ onStart {
 }
 ```
 
-Four different commands appear here: `onStart`, `repeatUntil`, `when`, and `forEver`. Intuitively, `onStart`'s block should be treated as an ordinary function body — an event handler that XGo hands off to run later. `repeatUntil`, `when`, and `forEver`, by contrast, should be treated as if their blocks were inlined `BlockStmt`s directly into the surrounding code, with `break`/`continue`/`return` behaving accordingly. This proposal defines exactly how the compiler tells these two groups apart.
+Four different commands appear here: `onStart`, `repeatUntil`, `when`, and `forEver`. They are not all alike, and a two-way split ("does the block run synchronously or not") is not sufficient to describe them correctly — in particular, naively treating `when` the same way as `repeatUntil` gives `break`/`continue` inside a `when` block the wrong target: a user writing `break` inside `when` almost always means "break the loop `when` is sitting inside," not "stop evaluating `when` itself" (which isn't even a coherent thing to break out of, since `when`'s body runs at most once). This proposal therefore splits Auto-Lambda-enabled commands into **three** categories, not two.
 
-## The Core Distinction
+## Three Categories of Commands
 
-| | Explicit Lambda (`=> { ... }`) | Auto Lambda (`{ ... }`) whose command expects a `func() int` block |
-|---|---|---|
-| Compiles to | Ordinary closure | Closure with a `status int` return value, wrapped by generated dispatch code |
-| `break` inside the block | Illegal unless there is a real enclosing `for`/`switch`/`select` inside the closure itself | Exits the logical loop constructed by the command (e.g. stops `repeatUntil`), or, with a label, exits a real enclosing labeled statement outside the command entirely |
-| `continue` inside the block | Same restriction as `break` | Skips to the next logical iteration of the command's loop, or, with a label, resumes a real enclosing labeled loop outside the command entirely |
-| `return v1, v2, ...` inside the block | Returns from the closure itself, with the closure's own declared result types | Returns from the **enclosing XGo function** (e.g. `foo`), with `foo`'s declared result types |
-| Values captured from the enclosing scope | Standard closure capture | Standard closure capture (unchanged) |
+| Category | Signature required | Body parameter name | `break`/`continue` target | `return` target | Examples |
+|---|---|---|---|---|---|
+| **Function-type** | `func()` | any | not allowed (compile error) | the closure itself (ordinary Go semantics) | `onStart`, `onKey` |
+| **Conditional-type** | `func() int`, command returns `int` | must start with `__xgo_cond_` | the loop **lexically enclosing the whole command call** (not the command itself) | the enclosing XGo function (e.g. `foo`) | `when` |
+| **Loop-type** | `func() int`, command returns `int` | must start with `__xgo_loop_` | **the command's own loop** | the enclosing XGo function (e.g. `foo`) | `repeatUntil`, `times`, `forEver` |
 
-In short: **explicit lambdas are lambdas; Auto Lambda blocks whose command expects a `func() int` body are statements that happen to be implemented with a lambda.** Whether an Auto Lambda block gets statement-like control flow is not a spelling choice — it falls directly out of the Go signature the command author already wrote.
+The dividing line between function-type and the other two is the same as in earlier drafts of this proposal: whether the block's entire lifetime is nested inside the command's own call (synchronous), or the block is handed off to run later as an event callback (deferred). See [What Determines Function-Type vs. the Other Two](#what-determines-function-type-vs-the-other-two) below.
 
-## What Actually Determines `func()` vs `func() int`
+The dividing line between conditional-type and loop-type is new: **both take `func() int`, and the compiler cannot tell them apart from the signature's shape alone**, since `func() int` is `func() int` either way. So this proposal additionally requires the body parameter's name to declare which of the two the command author means: `__xgo_loop_`-prefixed for loop-type, `__xgo_cond_`-prefixed for conditional-type. This is a real, compiler-checked requirement — not documentation-only convention — because it is the only signal that determines how `break`/`continue` inside the block are compiled.
 
-It is tempting to read the two shapes as "loop" vs "not a loop." **That reading is wrong.** The real criterion is about *when and how many times the block runs relative to the enclosing call*, not whether the command happens to repeat:
+> This treats the parameter name as part of the command's control-flow-relevant API surface, which is unusual for Go (parameter names are not normally load-bearing). This is called out explicitly as an [Open Question](#open-questions) below, since it is a real departure from how Go signatures are normally read.
 
-- **Synchronous, call-scoped commands** — the block runs zero or more times, but strictly *during* the call to the command function, and the command function does not return to its caller until the block is done running for this invocation. `repeatUntil`, `times`, `forEver`, and `when` are all in this category: `when`'s block runs at most once, `forEver`'s runs indefinitely, but in both cases every execution of the block happens while `foo`'s stack frame for that statement is still live. These commands take `func() int` and are control-flow-enabled — it is meaningful and safe for `return` inside the block to unwind all the way out of `foo`, because `foo` is still on the stack the whole time the block could possibly run. The compiler treats such a block as if it were a `BlockStmt` inlined at the call site.
+### Why Conditional-Type Needs to Exist Separately From Loop-Type
 
-- **Deferred / event-driven commands** — the block is *stored* by the command (e.g. as an event handler) and invoked later, possibly zero or many times, on its own schedule, generally after the call to the command function itself has already returned. `onStart` and `onKey` are in this category. By the time such a block actually runs, `foo` may have already returned — there is no meaningful "return from `foo`" to unwind to, and no meaningful "break out of foo's enclosing loop" either. These commands must take plain `func()`, and their blocks keep ordinary Go closure semantics, exactly as under the base Auto Lambda proposal. The compiler treats such a block as an ordinary function literal.
+`when`'s block runs **at most once** per call — there is no second iteration to `continue` to, and nothing of `when`'s "own" to `break` out of. Given:
 
-So the question a framework author should ask when choosing their lambda parameter's signature is not "does my command loop?" but: **is the block's entire lifetime nested inside my own function call, or do I hand it off to run independently?** The former is `func() int`; the latter is `func()`. Whether the command happens to be loop-shaped, conditional-shaped, or run-once is a separate question — `when` is control-flow-enabled despite not being a loop at all (see below).
+```go
+outer:
+for {
+	when x == 11 {
+		echo "x = 11"
+		if verbose {
+			break        // user intent: break out of `outer`, not out of `when`
+		}
+	}
+}
+```
 
-Applying this to the motivating example: `onStart`'s block is handed off to run later as an event callback, so it is a plain `func()` and is treated as a function body. `repeatUntil`, `when`, and `forEver`'s blocks all execute synchronously within the current call, so they are `func() int` and are each treated as an inlined `BlockStmt`, with `break`/`continue`/`return` rewritten per the protocol below.
+a user writing `break` here is reading `when { ... }` exactly as they would read a native `if x == 11 { ... }` block — and a native `break` inside a native `if` breaks the nearest enclosing `for`/`switch`/`select`, which is `outer`, not the `if`. `when` should behave identically. Treating `when` as loop-type (as an earlier draft of this proposal did) would make `break` a no-op that merely stops evaluating `when`'s own block — which is indistinguishable from `when`'s block simply finishing normally, and is never what the user means. Conditional-type exists to give `break`/`continue` the correct target — the loop actually surrounding the `when` statement — for commands whose block is not itself loop-shaped.
 
-## Determining Control-Flow Eligibility From the Lambda's Signature
+## What Determines Function-Type vs. the Other Two
+
+It is tempting to read the three-way (or original two-way) split as being about "loop vs. not a loop." That reading is wrong. The criterion is about *when and how many times the block runs relative to the enclosing call*:
+
+- **Synchronous, call-scoped commands** — the block runs zero or more times, but strictly *during* the call to the command function, and the command function does not return to its caller until the block is done running for this invocation. `repeatUntil`, `times`, `forEver`, and `when` are all in this category: `when`'s block runs at most once, `forEver`'s runs indefinitely, but in both cases every execution of the block happens while `foo`'s stack frame for that statement is still live. These commands take `func() int` — either loop-type or conditional-type — because it is meaningful and safe for `return` inside the block to unwind all the way out of `foo`, and it is meaningful for `break`/`continue` inside the block to target either the command's own loop (loop-type) or a real enclosing loop (conditional-type).
+
+- **Deferred / event-driven commands** — the block is *stored* by the command (e.g. as an event handler) and invoked later, possibly zero or many times, on its own schedule, generally after the call to the command function itself has already returned. `onStart` and `onKey` are in this category. By the time such a block actually runs, `foo` may have already returned — there is no meaningful "return from `foo`" to unwind to, and no meaningful "break out of an enclosing loop" either, since that loop (if any) may no longer be executing. These commands must take plain `func()`, and their blocks keep ordinary Go closure semantics, exactly as under the base Auto Lambda proposal.
+
+Applying this to the motivating example: `onStart`'s block is handed off to run later as an event callback, so it is function-type. `repeatUntil`, `when`, and `forEver`'s blocks all execute synchronously within the current call, so all three take `func() int`; `repeatUntil` and `forEver` are loop-type (`__xgo_loop_body`), and `when` is conditional-type (`__xgo_cond_body`).
+
+## Determining Control-Flow Category From the Lambda's Signature and Parameter Name
 
 An Auto Lambda block never takes parameters of its own — a trailing `{ ... }` block is a block, not a parameterized function literal — so the block's Go signature can only ever be one of exactly two shapes:
 
-- **`func()`** — no result value.
-- **`func() int`** — a single `int` result.
+- **`func()`** — no result value. → **function-type.**
+- **`func() int`** — a single `int` result. → **conditional-type** or **loop-type**, disambiguated by the parameter's name:
+  - Name starts with `__xgo_loop_` → **loop-type**.
+  - Name starts with `__xgo_cond_` → **conditional-type**.
+  - Any other name on a `func() int` parameter → compile-time error: the compiler cannot determine which control-flow category is intended, and requires one of the two recognized prefixes.
 
-No other shape is meaningful for an Auto Lambda block, so eligibility is decided by which of these two shapes the command's implementation declares for its lambda parameter:
+### Consistency Requirements
 
-- **Lambda parameter is `func()`** → the block is a genuine function literal handed to the command (typically to be invoked later, as for `onStart`/`onKey`). The Auto Lambda block behaves exactly like an ordinary closure. `break`, `continue`, and bare `return` at the top level of the block are **rejected at compile time** (unless they are inside a real nested `for`/`switch`/`select`/function literal within the block, where they retain their normal Go meaning). This is identical, in effect, to what the explicit `=> { ... }` form already does — Auto Lambda syntax here is sugar over spelling only, exactly as the base proposal originally intended.
-- **Lambda parameter is `func() int`** → the block is treated as an inlined `BlockStmt`, run synchronously within the command's own call. `break`, `continue`, and `return` at the top level of the block are rewritten using the status-code protocol described below.
+| Lambda parameter | Parameter name | Command's own return type | Category | Valid? |
+|---|---|---|---|---|
+| `func()` | any | anything (treated as ordinary data, not a status code) | function-type | ✅ |
+| `func() int` | `__xgo_loop_...` | `int` | loop-type | ✅ |
+| `func() int` | `__xgo_cond_...` | `int` | conditional-type | ✅ |
+| `func() int` | neither prefix | any | — | ❌ compile-time error: ambiguous category |
+| `func() int` | `__xgo_loop_...` or `__xgo_cond_...` | no return value, or non-`int` | — | ❌ compile-time error: command's return type must match its lambda parameter's return type |
 
-### Consistency Requirement: the Command's Own Return Type
-
-Because the call-site dispatch (described below) works by `switch`-ing on the *command function's own return value* — not the lambda's — the command function's declared return type must agree with its lambda parameter's return type:
-
-| Lambda parameter | Command function's own return type | Valid? |
-|---|---|---|
-| `func()` | anything; the command's return value, if any, is treated as ordinary data, not a status code | ✅ (plain Auto Lambda sugar only) |
-| `func() int` | `int` | ✅ (control-flow-enabled) |
-| `func() int` | no return value, or any non-`int` type | ❌ compile-time error |
-
-Concretely, `repeatUntil`'s implementation must look like:
+Concretely:
 
 ```go
-func RepeatUntil(__xgo_autoclosure_cond func() bool, body func() int) int {
+func RepeatUntil(__xgo_autoclosure_cond func() bool, __xgo_loop_body func() int) int {
+	...
+}
+
+func When(__xgo_autoclosure_cond func() bool, __xgo_cond_body func() int) int {
 	...
 }
 ```
 
-— both the `body` parameter and `RepeatUntil` itself return `int`. If a framework author writes `func RepeatUntil(__xgo_autoclosure_cond func() bool, body func() int) { ... }` (no return value) or `func RepeatUntil(__xgo_autoclosure_cond func() bool, body func() int) error { ... }`, the compiler rejects the mismatch with an error explaining that the command's return type must match its lambda parameter's return type — either both absent or both `int`.
+Both `RepeatUntil` and `When` share the outer `int`-returning shape, but the `__xgo_loop_`/`__xgo_cond_` prefix on the body parameter tells the compiler which dispatch strategy — described below — to generate at each call site.
 
-This requirement exists because the generated call-site code (below) needs the *outer* call's result to already be the same status code the *inner* closure produced, so it can `switch` on it directly without any extra translation step.
+The guard parameter (`__xgo_autoclosure_cond` above, an ordinary `func() bool` autoclosure unrelated to this proposal) is unaffected by any of this and is unchanged from the base Auto Lambda proposal; only the `func() int` body parameter's name is control-flow-relevant.
 
 ## Compilation Strategy
 
 ### The Status-Code Protocol
 
-For a control-flow-enabled command (lambda parameter `func() int`, command itself returning `int`), the well-known status values are exposed via a runtime support package (`github.com/qiniu/x/xgo`):
+For a conditional-type or loop-type command, the well-known status values are exposed via a runtime support package (`github.com/qiniu/x/xgo`):
 
 ```go
 package xgo
@@ -134,142 +152,60 @@ const (
 )
 ```
 
-A status of `0` means "block finished normally, keep going" (i.e. none of `break`, `continue`, or `return` fired).
+A status of `0` means "block finished normally, keep going." This part of the protocol — the constants and the meaning of `0` — is shared by both loop-type and conditional-type; what differs between them is **how the call site interprets a nonzero status**, described next.
 
-**`return` has two forms, rewritten differently**, because they need different code generation:
+`return` is rewritten identically for both categories, since in both cases it targets the enclosing XGo function, not the command:
 
-- **Bare `return`** (no expression list) rewrites to `return xgo.Return`. This form only makes sense once the block has already arranged for `foo`'s result values to be correct — typically by assigning directly into `foo`'s named result variables, which the closure captures by reference exactly like any other variable from the enclosing scope. At the call site, `xgo.Return` simply triggers a bare `return` back in `foo`, which returns whatever those named results currently hold.
-- **`return v1, v2, ...`** (an explicit expression list) rewrites to `xgo.SetRetVal(...); return xgo.ReturnVals`. Since `foo`'s results may be an arbitrary tuple, they're boxed into an anonymous struct and stashed via `xgo.SetRetVal`, to be unboxed and returned positionally at the call site.
+- **Bare `return`** rewrites to `return xgo.Return`, relying on the block having already assigned into `foo`'s named results.
+- **`return v1, v2, ...`** rewrites to `xgo.SetRetVal(...); return xgo.ReturnVals`, boxing the values for the call site to unbox and return positionally.
 
-**`break` has two forms, rewritten differently, depending on whether it carries a label:**
+`break` and `continue`, however, are rewritten and dispatched **differently depending on category**.
 
-- **Bare `break`** rewrites to `return xgo.Break`, and means "stop the current command's own loop" (or, for a non-looping command like `when`, "skip the rest of this block" — see the `when` example below).
-- **`break label`** rewrites to `return xgo.BreakLabel + N`, where `label` must name a real enclosing `for`/`switch`/`select` statement that lexically contains the *entire Auto Lambda call* in the original source — not merely the block, since the block itself is compiled into a separate closure with no visibility into labels declared outside it. Because a single control-flow-enabled block may reference more than one distinct outer label, each distinct label is assigned a compiler-generated index `N`, starting at `0`, in order of first appearance within that block; the call site then gets one `case xgo.BreakLabel + N:` per distinct label, each containing the actual `break label` Go statement. These indices are local to a single generated call site — a different control-flow-enabled block starts renumbering from `0` again, since the case values only need to be unique within that block's own `switch`. A `break label` referencing a label that does not genuinely enclose the call site is a compile-time error, exactly as Go itself rejects an undefined or out-of-scope label.
+### Loop-Type Dispatch: `break`/`continue` Target the Command's Own Loop
 
-**`continue` has two forms, rewritten differently, depending on whether it carries a label:**
-
-- **Bare `continue`** rewrites to `return xgo.Continue`, and means "next iteration of the current command's own loop." See the Open Question below on what this means for non-looping commands such as `when`.
-- **`continue label`** rewrites to `return xgo.ContinueLabel - N`, where `label` must name a real enclosing `for`/`switch`/`select` statement that lexically contains the *entire Auto Lambda call*, exactly as for `break label`. The call site gets a matching `case xgo.ContinueLabel - N:` containing the actual `continue label` Go statement. `N` is assigned per distinct label, starting at `0`, counted separately for `break label` and `continue label` — so a label referenced by both a `break label` and a `continue label` within the same block gets index `0` in each of the two `BreakLabel`/`ContinueLabel` numbering sequences, as in the worked example below, where `outer` is the only label used either way and so is index `0` for both `break outer` and `continue outer`.
+This is unchanged from earlier drafts of this proposal. Inside a loop-type block:
 
 | User writes | Compiles to |
 |---|---|
 | `break` | `return xgo.Break` |
-| `break label` | `return xgo.BreakLabel + N` (`N` = the label's compiler-assigned index among `break label` uses in this block, starting at 0) |
+| `break label` | `return xgo.BreakLabel + N` (`N` = the label's index among `break label` uses in this block, starting at 0) |
 | `continue` | `return xgo.Continue` |
-| `continue label` | `return xgo.ContinueLabel - N` (`N` = the label's compiler-assigned index among `continue label` uses in this block, starting at 0) |
-| `return` (no expressions) | `return xgo.Return` |
-| `return v1, v2, ...` | `xgo.SetRetVal(struct{...}{v1, v2, ...}); return xgo.ReturnVals` |
-| (falls off the end of the block) | `return 0` |
+| `continue label` | `return xgo.ContinueLabel - N` (`N` = the label's index among `continue label` uses in this block, starting at 0) |
 
-### Call-Site Dispatch
+where `label` must name a real enclosing `for`/`switch`/`select` statement that lexically contains the *entire Auto Lambda call*.
 
-The call to the command function is wrapped in a `switch` on its returned status code, with a `goto`-based continue label and one `case` per distinct label targeted by `break label` or `continue label`. Applying this to a version of `foo` that uses a real enclosing labeled loop, a bare `break`, a labeled `break outer`, a bare `continue`, a labeled `continue outer`, a value-returning `return`, and a named-result bare `return`:
+At the call site, the call to the loop-type command is wrapped in a `switch` with a `goto`-based continue label:
 
 ```go
-func foo(...) (ret1 T1, ret2 T2, ...) {
-	x := 0
-outer:
-	for {
-		repeatUntil x > 10 {
-			x = modify(x)
-			if cond1(x) {
-				break
-			}
-			if cond2(x) {
-				break outer
-			}
-			if cond3(x) {
-				continue
-			}
-			if cond4(x) {
-				continue outer
-			}
-			if cond5(x) {
-				return v1, v2, ...
-			}
-			if cond6(x) {
-				ret1, ret2, ... = v1, v2, ...
-				return
-			}
-		}
-	}
-	return ...
+_xgo_continue_1:
+switch RepeatUntil(
+	func() bool { return x > 10 },
+	func() int {
+		/* body, break/continue/return rewritten as above */
+	},
+) {
+case xgo.Break:
+	// no-op — the command's own loop is over; fall through to the next statement
+case xgo.BreakLabel + 0:
+	break outer
+case xgo.Continue:
+	goto _xgo_continue_1
+case xgo.ContinueLabel - 0:
+	continue outer
+case xgo.Return:
+	return
+case xgo.ReturnVals:
+	_xgo_ret := xgo.RetVal().(struct{ ... })
+	return _xgo_ret.v1, _xgo_ret.v2, ...
 }
 ```
 
-compiles to:
+`case xgo.Break` is a **no-op**, and `case xgo.Continue` does a **`goto`**, because bare `break`/`continue` target the command's own (simulated) loop, which has no real Go `for` construct at the call site — the loop lives inside `RepeatUntil`'s own implementation and is simulated at the call site purely through this dispatch.
 
 ```go
-import "github.com/qiniu/x/xgo"
-
-func foo(...) (ret1 T1, ret2 T2, ...) {
-	x := 0
-outer:
-	for {
-	_xgo_continue_1:
-		switch RepeatUntil(
-			func() bool {
-				return x > 10
-			},
-			func() int {
-				x = modify(x)
-				if cond1(x) {
-					return xgo.Break
-				}
-				if cond2(x) {
-					return xgo.BreakLabel + 0 // break outer
-				}
-				if cond3(x) {
-					return xgo.Continue
-				}
-				if cond4(x) {
-					return xgo.ContinueLabel - 0 // continue outer
-				}
-				if cond5(x) {
-					xgo.SetRetVal(struct{v1 T1; v2 T2; ...}{v1, v2, ...})
-					return xgo.ReturnVals
-				}
-				if cond6(x) {
-					ret1, ret2, ... = v1, v2, ...
-					return xgo.Return
-				}
-				return 0
-			},
-		) {
-		case xgo.Break:
-			// no-op — falls through to the code after the loop
-		case xgo.BreakLabel + 0:
-			break outer
-		case xgo.Continue:
-			goto _xgo_continue_1
-		case xgo.ContinueLabel - 0:
-			continue outer
-		case xgo.Return:
-			return
-		case xgo.ReturnVals:
-			_xgo_ret := xgo.RetVal().(struct{v1 T1; v2 T2; ...})
-			return _xgo_ret.v1, _xgo_ret.v2, ...
-		}
-	}
-	return ...
-}
-```
-
-Every `break`/`continue`/`return` in `foo`'s `repeatUntil` block has been rewritten per the table above, and the call to `RepeatUntil` is wrapped in the `switch`/`goto _xgo_continue_1` dispatch shown here. Note in particular:
-
-- `cond2`'s `break outer` becomes `return xgo.BreakLabel + 0` inside the closure — since `outer` is the first (and only) label this block breaks to, it is assigned index `0` — and the matching `case xgo.BreakLabel + 0:` executes the real `break outer` statement back in `foo`'s own scope, which is the only place that label is actually visible.
-- `cond4`'s `continue outer` becomes `return xgo.ContinueLabel - 0` — `outer` is likewise the first (and only) label this block continues to, so it gets index `0` in the separate `ContinueLabel` numbering — and `case xgo.ContinueLabel - 0:` executes the real `continue outer` statement in `foo`'s scope.
-- `cond6` assigns `v1, v2, ...` directly into `foo`'s named results `ret1, ret2, ...` from inside the closure (an ordinary captured-variable assignment, not part of the rewriting), and only the trailing bare `return` is rewritten, to `return xgo.Return`. The call site's `case xgo.Return:` then does a bare `return`, which returns whatever `ret1, ret2, ...` were just set to.
-- `cond5`'s `return v1, v2, ...` still goes through the `SetRetVal`/`RetVal` boxing round trip, since it supplies an explicit expression list rather than reusing `foo`'s named results.
-
-Everything outside the `repeatUntil` block — the `x := 0` initialization, the enclosing `outer:` loop, and the trailing `return ...` — is untouched by this rewriting and compiles exactly as written. The label `_xgo_continue_1` (rather than a fixed name) ensures that multiple control-flow-enabled Auto Lambda blocks within the same function, including nested ones, each get a distinct, compiler-generated continue label (`_xgo_continue_2`, `_xgo_continue_3`, ...) with no risk of collision; the same numbering-from-a-fresh-block principle applies to `BreakLabel + N` indices, as noted above.
-
-`RepeatUntil` itself only needs to know about `xgo.Break`, `xgo.BreakLabel`-based codes, `xgo.Continue`, `xgo.ContinueLabel`-based codes, `xgo.Return`, and `xgo.ReturnVals` as opaque nonzero `int` sentinels — it never needs to know the tuple shape being threaded through `SetRetVal`/`RetVal`, and it never needs to distinguish one nonzero status from another:
-
-```go
-func RepeatUntil(__xgo_autoclosure_cond func() bool, body func() int) int {
+func RepeatUntil(__xgo_autoclosure_cond func() bool, __xgo_loop_body func() int) int {
 	for !__xgo_autoclosure_cond() {
-		if ret := body(); ret != 0 {
+		if ret := __xgo_loop_body(); ret != 0 {
 			return ret
 		}
 	}
@@ -277,16 +213,82 @@ func RepeatUntil(__xgo_autoclosure_cond func() bool, body func() int) int {
 }
 ```
 
-Note the asymmetry between `Break`/`BreakLabel`/`Continue`/`ContinueLabel` and `Return`/`ReturnVals`:
+`RepeatUntil` only ever checks `ret != 0` and returns it up unexamined — all the differentiated behavior lives in the call-site `switch` shown above.
 
-- `Break`, every `BreakLabel + N`, `Continue`, and every `ContinueLabel - N` are, from `RepeatUntil`'s point of view, indistinguishable — it only ever checks `ret != 0` and immediately returns that value up, without inspecting which status it is. All of the differentiated behavior (no-op, break or continue a specific outer label, or `goto` back to retry) lives entirely in the generated call-site `switch`.
-- `Return` and `ReturnVals` are likewise not interpreted by `RepeatUntil` — from its point of view they are just more non-zero statuses that stop the loop and get passed straight back up. All the "actually return from `foo`" behavior — whether by bare `return` (for `Return`) or by unboxing via `xgo.RetVal()` (for `ReturnVals`) — lives entirely in the generated call-site `switch`.
+### Conditional-Type Dispatch: `break`/`continue` Target the Enclosing Loop
 
-This means command implementers do not need any special-case code to support `break`, `continue`, or `return`: any command whose body function returns a nonzero status to stop iterating automatically gets correct control-flow propagation for free, as long as its signature follows the `func() int` / `int` pairing and the call site is generated using this pattern.
+Inside a conditional-type block, bare `break`/`continue` do **not** refer to anything belonging to the command itself — `when` has no loop of its own to break or continue. Instead they refer to **the nearest real loop construct lexically enclosing the entire conditional-type call** — exactly as if the command call were replaced by a native `if`:
 
-### For Commands Without the `int` Prototype
+| User writes | Compiles to |
+|---|---|
+| `break` | `return xgo.Break` |
+| `break label` | `return xgo.BreakLabel + N`, `label` names an enclosing `for`/`switch`/`select` |
+| `continue` | `return xgo.Continue` |
+| `continue label` | `return xgo.ContinueLabel - N`, `label` must name an enclosing `for` |
 
-For a deferred/event-driven command like `onStart` or `onKey`, whose lambda parameter is plain `func()`, the call site is generated exactly as under the base Auto Lambda proposal — a direct call passing an ordinary closure, with no `switch`/`goto` wrapper, and no rewriting of `break`/`continue`/`return` inside the block:
+Syntactically inside the block this looks identical to the loop-type table above — the rewriting inside the closure is the same four rules either way. **The difference is entirely in what the call site does with the status code once it comes back out**, because the target of a bare `break`/`continue` is not the command's own loop but whatever real loop happens to lexically surround the whole statement — which the command itself has no knowledge of or control over.
+
+**This target resolution needs no rule of its own.** A conditional-type command call is, from the point of view of `break`/`continue` target resolution, indistinguishable from a native `if` statement written at the same source position — that is the entire point of the category. So the compiler resolves a bare `break`/`continue` written inside a conditional-type block exactly the way it would resolve a bare `break`/`continue` written inside an `if` at that position: walk outward from the `when` statement, over the original (pre-rewrite) source, to the nearest enclosing `for`/`switch`/`select` (for `break`) or nearest enclosing `for` (for `continue`). This is standard Go break/continue resolution, mechanically substituting the conditional-type call for the `if` it behaves like — it is not a new resolution algorithm invented by this proposal.
+
+In particular, this resolution is not restricted to loops: if the nearest enclosing construct is itself a `switch` or `select` rather than a `for`, `break` targets that `switch`/`select`, exactly as it would for a literal `if` sitting inside a `switch` case:
+
+```go
+switch y {
+case 1:
+	when x == 11 {
+		break     // targets the enclosing "switch y", exactly as "if x == 11 { break }" would
+	}
+}
+```
+
+The **only** thing this proposal adds on top of ordinary Go resolution is bookkeeping needed purely because of how the block is *compiled*, not because its target-resolution semantics are special: the compiler's own generated dispatch `switch` (shown below) sits between the resolved construct and the `case xgo.Break` arm, and an unlabeled `break` written literally in that arm would incorrectly break the generated dispatch `switch` itself rather than the construct that was actually resolved. So, once the target construct is resolved by the ordinary algorithm above, the compiler assigns it a compiler-generated label if it does not already have a user label, purely so the generated code can name it explicitly and see through its own wrapper `switch`. This labeling is an artifact of code generation, not a different rule for choosing the target.
+
+The call site then dispatches to a **real** `break`/`continue` targeting that (possibly synthetic) label, rather than the no-op/`goto` used for loop-type:
+
+```go
+outer:
+for {
+	switch When(
+		func() bool { return x == 11 },
+		func() int {
+			echo("x = 11")
+			if verbose {
+				return xgo.Break
+			}
+			return 0
+		},
+	) {
+	case xgo.Break:
+		break outer   // real break of the loop enclosing the `when` statement
+	case xgo.Continue:
+		continue outer  // real continue of the same loop, had the user written bare `continue`
+	case xgo.Return:
+		return
+	case xgo.ReturnVals:
+		_xgo_ret := xgo.RetVal().(struct{ ... })
+		return _xgo_ret.v1, _xgo_ret.v2, ...
+	}
+}
+```
+
+Note that `case xgo.Break: break outer` uses the **real, lexically-correct enclosing loop's label**, auto-generated by the compiler if `outer` was not already user-written — it is not the switch statement's own (which a bare `break` written literally inside a `switch`'s `case` would otherwise target, per ordinary Go semantics). This is why the label cannot be omitted here the way it is for loop-type's `case xgo.Break: // no-op`: a literal, unlabeled `break` inside this generated `switch` would just exit the `switch` itself, silently doing nothing observable — which is wrong. The compiler must always emit an explicit label in the conditional-type `case xgo.Break` arm, synthesizing one if the resolved enclosing loop is not already labeled by the user. `continue`, by contrast, is not captured by an enclosing `switch` in Go — a bare `continue` written inside the `case` already reaches the nearest enclosing `for` correctly — but this proposal has the compiler emit it explicitly labeled anyway, for symmetry and to make the generated code's target unambiguous to read.
+
+If **no** enclosing `for`/`switch`/`select` lexically contains the `when` statement at all, a bare `break`/`continue` inside `when`'s block is a **compile-time error** — "break/continue not in a loop" — exactly as Go itself rejects a bare `break`/`continue` at the top level of a function.
+
+```go
+func When(__xgo_autoclosure_cond func() bool, __xgo_cond_body func() int) int {
+	for __xgo_autoclosure_cond() {
+		return __xgo_cond_body()
+	}
+	return 0
+}
+```
+
+Note `When`'s own implementation is, like `RepeatUntil`, agnostic to which status code it received — it just returns whatever `__xgo_cond_body()` produced. All of the "this actually means break the outer loop, not stop When" logic lives entirely in the call-site dispatch, not in `When` itself. This mirrors the loop-type design: command implementers write the same trivial pass-through regardless of category, and only the compiler-generated call-site `switch` differs.
+
+### Function-Type: No Dispatch Wrapper
+
+Unchanged from earlier drafts. A function-type command's block is compiled as an ordinary closure, no `switch` wrapper is generated, and `break`/`continue`/bare `return` at the top level of the block are compile-time errors:
 
 ```go
 onStart(func() {
@@ -295,105 +297,70 @@ onStart(func() {
 })
 ```
 
-A `break`, `continue`, or bare `return` written at the top level of this block is a compile-time error, with a diagnostic pointing out that the command's lambda parameter is `func()`, not `func() int`, and therefore its block is not guaranteed to run while the enclosing function is still on the stack — the same error a user would get writing the equivalent explicit `onStart => { break }`.
-
-### AST-Level Representation
-
-`LambdaExpr` keeps the `AutoLambda` boolean introduced by the base proposal (recording spelling only). No new field is required at parse time, since control-flow eligibility is not a syntactic property — it is derived once during type checking, when the compiler resolves the command's function signature and sees whether the lambda parameter is `func()` or `func() int`. Implementations may still choose to cache the result as an internal flag for the statement-rewriting and call-site-generation passes; this is an implementation detail, not part of the AST's syntactic contract, and is not observable by tools that only care about spelling (formatters, etc. can continue to key off `AutoLambda` alone).
-
-## Worked Example
-
-Given the implementation:
-
-```go
-func RepeatUntil(__xgo_autoclosure_cond func() bool, body func() int) int { ... }
-```
-
-`foo` from the Call-Site Dispatch section compiles to the Go shown there, **because** `RepeatUntil`'s `body` parameter is `func() int` and `RepeatUntil` itself returns `int`. The compiler determined this purely by looking at `RepeatUntil`'s signature.
-
-Contrast this with a deferred command whose lambda has no result, e.g. `onStart(cmd func())`:
-
 ```go
 onStart {
 	step 1
-	break     // compile error: onStart's block does not support break/continue/return,
-	          // because onStart's lambda parameter is "func()", not "func() int" —
-	          // its block may run after foo has already returned.
+	break     // compile error: onStart's lambda parameter is "func()", not "func() int" —
+	          // its block may run after foo has already returned, so it cannot
+	          // participate in break/continue/return at all.
 }
 ```
 
-And contrast both with the explicit form, which never supports loop-style control flow regardless of the command's signature:
+### AST-Level Representation
 
-```go
-repeatUntil x > 10, => {
-	x = modify(x)
-	if cond1(x) {
-		break     // compile error: break is not in a loop
-	}
-	...
-}
-```
+`LambdaExpr` keeps the `AutoLambda` boolean introduced by the base proposal (recording spelling only). No new field is required at parse time: category is not a syntactic property of the block, it is derived once during type checking, when the compiler resolves the command's function signature — its shape (`func()` vs `func() int`) and, for the latter, its parameter name prefix (`__xgo_loop_` vs `__xgo_cond_`). Implementations may cache the resolved category as an internal flag for the statement-rewriting and call-site-generation passes; this is an implementation detail, not part of the AST's syntactic contract.
 
-Here `break` is illegal because the block is an ordinary closure with no enclosing loop of its own — exactly as it would be for any other Go/XGo closure. This is the intended, unchanged behavior for explicit lambdas no matter what the command's Go signature looks like, and is why the two spellings are *not* interchangeable once control-flow statements are involved.
-
-### A Non-Loop Control-Flow-Enabled Command: `when`
-
-`when` demonstrates that control-flow-enabled does not mean loop-shaped. Its implementation runs `body` at most once per call:
-
-```go
-func When(__xgo_autoclosure_cond func() bool, body func() int) int {
-	if !__xgo_autoclosure_cond() {
-		return 0
-	}
-	return body()
-}
-```
+## Worked Example: All Three Categories Together
 
 Given:
 
 ```go
-when x == 11 {
-	echo "x = 11"
-	if verbose {
-		break          // bail out of the rest of this when-block early
-	}
-	echo "done"
-}
+func RepeatUntil(__xgo_autoclosure_cond func() bool, __xgo_loop_body func() int) int { ... }
+func When(__xgo_autoclosure_cond func() bool, __xgo_cond_body func() int) int { ... }
+func OnStart(cmd func()) { ... }
 ```
 
-this compiles the same way any other `func() int` block does:
+the motivating example:
 
 ```go
-switch When(
-	func() bool { return x == 11 },
-	func() int {
-		echo("x = 11")
-		if verbose {
-			return xgo.Break
-		}
-		echo("done")
-		return 0
-	},
-) {
-case xgo.Break:
-	// no-op — falls through to the code after the when statement
+onStart {
+	x := 1
+	repeatUntil x > 10 {
+		echo "Hi"
+		x++
+	}
+	when x == 11 {
+		echo "x = 11"
+	}
+	forEver {
+		step 1
+	}
 }
 ```
 
-Because `When`'s block runs at most once, `break` simply means "skip the rest of this block," which is the only sensible reading available — there is no next iteration to skip to, so `continue` and `break` end up observably identical for `when`. The compiler does not special-case this: it still emits distinct `xgo.Break` / `xgo.Continue` statuses and a generic dispatch, exactly as for a genuine loop. See the Open Question below on `continue`'s retry semantics for non-looping commands.
+compiles as: `onStart`'s block is an ordinary closure (function-type, no break/continue/return support), containing three call-scoped statements. `repeatUntil` and `forEver` each get the loop-type dispatch (`case xgo.Break: // no-op`, `case xgo.Continue: goto ...`). `when` gets the conditional-type dispatch — but note that in this particular example, `when`'s block contains no `break`/`continue` at all, so no enclosing-loop resolution is even triggered; that machinery only activates once a user actually writes a bare or labeled `break`/`continue` inside a conditional-type block. Had the `when` block instead read:
+
+```go
+when x == 11 {
+	echo "x = 11"
+	break
+}
+```
+
+this particular `when` statement is **not** lexically inside any `for`/`switch`/`select` (it sits directly inside `onStart`'s function-type block, which is not a loop), so this `break` is a **compile-time error** — there is nothing for it to break out of, exactly as a bare `break` written directly inside `onStart`'s block (with no `when` at all) would also be an error.
 
 ## Compatibility
 
-- Commands whose lambda parameter is plain `func()` are entirely unaffected by this proposal; their Auto Lambda blocks remain ordinary closures, exactly as under the base Auto Lambda proposal.
-- Explicit `=> { ... }` call sites are entirely unaffected, for every command, regardless of its signature.
-- Any Auto-Lambda-eligible command automatically becomes control-flow-enabled the moment its Go implementation's lambda parameter is (or is changed to) `func() int` with a matching `int` command return type — this falls directly out of the existing signature, with nothing else to declare.
-- Changing a command's lambda parameter from `func()` to `func() int` (or vice versa) in a framework's Go implementation is a **behavior-changing**, not purely additive, change for any existing call sites that used a bare `break`/`continue`/`return` and previously failed to compile — those call sites would newly compile with loop-style semantics. Framework authors should treat such a signature change as a semantic version bump, not a patch-level change.
-- The specific numeric values of `xgo.Break`, `xgo.BreakLabel`, `xgo.Continue`, `xgo.ContinueLabel`, `xgo.Return`, and `xgo.ReturnVals` are compiler-generated implementation details of the `github.com/qiniu/x/xgo` runtime-support package; they are never written by users and are not part of any source-level compatibility surface.
+- Function-type commands are entirely unaffected by this proposal; their Auto Lambda blocks remain ordinary closures, exactly as under the base Auto Lambda proposal.
+- Explicit `=> { ... }` call sites are entirely unaffected, for every command, regardless of category.
+- Any Auto-Lambda-eligible command automatically becomes conditional-type or loop-type the moment its Go implementation's lambda parameter is (or is changed to) `func() int` with a matching `int` command return type and a `__xgo_cond_`/`__xgo_loop_`-prefixed parameter name — this falls directly out of the existing signature and parameter name, with nothing else to declare.
+- Changing a command's lambda parameter from `func()` to `func() int` (with an appropriate prefix), or between the `__xgo_cond_` and `__xgo_loop_` prefixes, is a **behavior-changing**, not purely additive, change for existing call sites — a call site using a bare `break`/`continue` that previously failed to compile (or compiled with a different target) will compile with new, different semantics. Framework authors should treat any such change as a semantic version bump, not a patch-level change. Renaming a `__xgo_loop_`-prefixed parameter to `__xgo_cond_`-prefixed (or vice versa) without changing anything else about the implementation is likewise a semantic version bump, since it silently redirects every existing call site's `break`/`continue` target.
+- The specific numeric values of the `xgo` status constants, and the `__xgo_loop_`/`__xgo_cond_` parameter name prefixes themselves, are implementation details of the compilation strategy; ordinary XGo users never write them directly (only framework authors implementing new commands do), and they are not part of any source-level compatibility surface for XGo *users* (as opposed to framework *authors*).
 
 ## Open Questions
 
-- **Nested control-flow-enabled blocks and label numbering.** If a control-flow-enabled command is called inside another control-flow-enabled command's block (e.g. `times` nested inside `repeatUntil`, both with `func() int` prototypes), a bare `break`/`continue` should presumably bind to the *innermost* enclosing block, matching ordinary Go loop-nesting intuition; this proposal assumes that behavior. `BreakLabel + N` and `ContinueLabel - N` indices are scoped per generated call site (each block renumbers from `0` independently for each of the two sequences), so nesting does not by itself cause collisions, but the interaction between an inner block's `break outer`/`continue outer` (targeting a label that encloses the *outer* command's block, not just the inner one) and the outer block's own dispatch `switch` has not been worked through in detail.
-- **Panics and `recover` inside a control-flow-enabled block.** The status-code protocol only intercepts `break`/`continue`/`return`; a `panic` inside the block still propagates as an ordinary Go panic through the closure and the command function. Whether command implementations like `RepeatUntil` are expected to `recover` and re-panic in a way that preserves the illusion of "this is inlined code" (e.g. for stack traces) is left for the runtime-support-package design, not the language proposal.
-- **Should `return v1, v2, ...` also avoid boxing when `foo` has named results?** The bare-`return` case avoids `SetRetVal`/`RetVal` entirely by assigning directly into `foo`'s named results and using `xgo.Return`. It's an open question whether `return v1, v2, ...` (the expression-list form) should similarly be rewritten as an assignment into named results followed by `xgo.Return`, when `foo`'s results happen to be named — this would avoid the boxing round trip for `ReturnVals` in that case, at the cost of a more complex rewriting rule that depends on whether `foo`'s results are named.
-- **Should the `int`-returning convention be widened to a named type?** Requiring the literal type `int` (rather than, say, a defined type like `xgo.Status`) keeps the rule simple to state ("lambda parameter is `func()` or `func() int`, nothing else") but offers no type-level protection against a command author accidentally using `int` for an unrelated purpose. Left open pending experience with real framework code.
-- **`continue`'s retry semantics for non-looping control-flow-enabled commands.** The call-site dispatch always places the `_xgo_continue_N:` label immediately before the `switch` that calls the command function, and `case xgo.Continue: goto _xgo_continue_N` re-executes that call from scratch — re-evaluating the command's own condition argument, if any, and invoking the body again. This is exactly the desired behavior for loop-shaped commands (`repeatUntil`, `times`, `forEver`), but for a one-shot command like `when`, it means a user-written `continue` does not merely "skip to the end of the block" the way `break` does — it causes `When`'s condition to be re-checked and, if still true, the block to run *again*, effectively turning `when` into an ad-hoc loop. This may be surprising and is not obviously desirable. Possible resolutions, none yet chosen: (a) leave it as-is and document that `continue` is discouraged inside non-looping commands' blocks; (b) make `continue` a compile-time error for such commands, which would require the compiler or framework author to declare "this command doesn't loop" through some means beyond the `func()`/`func() int` signature alone; (c) give `continue` the same no-op call-site behavior as `break` whenever the compiler can prove the command has no loop (undecidable in general, so likely only viable via an explicit opt-in from the framework author).
+- **Using a parameter name prefix as a compiler-checked signal is unusual.** Go signatures do not normally treat parameter names as semantically load-bearing — two functions differing only in parameter names are the same type. This proposal deliberately breaks that convention for exactly one parameter (the `func() int` body parameter of a control-flow-enabled command), because there is no other available signal in the signature to distinguish loop-type from conditional-type. Alternatives not adopted here, and why: (a) a second explicit boolean/enum argument to the command function itself — rejected because it would need to be threaded through by every framework author and is easy to get wrong silently; (b) a build tag or struct-tag-like annotation on the command function — no such mechanism exists for plain functions in Go; (c) named result types instead of parameter names (e.g. `func() xgo.LoopStatus` vs `func() xgo.CondStatus`) — this is arguably cleaner (it puts the signal in the type system rather than in a string-matched identifier) but doubles the number of well-known types the runtime-support package must define and forces every command author to import and spell out one or the other explicitly at every parameter declaration. Left open pending experience with real framework code; the named-result-type alternative in particular deserves reconsideration if the parameter-name convention proves error-prone in practice.
+- **Conditional-type nested inside loop-type (or another conditional-type).** When a conditional-type call (like `when`) is nested inside a loop-type command's block (like `repeatUntil`), a bare `break`/`continue` inside the `when` should presumably resolve to the *nearest* enclosing loop — which may now be `repeatUntil`'s own (simulated, non-native) loop rather than any real Go `for`. The call-site resolution described above only knows how to target **real** `for`/`switch`/`select` statements by emitting a labeled `break`/`continue`; it does not yet describe how to target an enclosing loop-type block, which has no native Go loop construct to label at all. Resolving this likely requires the inner conditional-type dispatch to detect this case and, instead of emitting a labeled `break`/`continue`, **propagate the status code upward** by `return`ing it directly from within the enclosing loop-type block's own `func() int` body (since both categories share the same status-code protocol, this is at least representable — `return xgo.Break` from inside `repeatUntil`'s `__xgo_loop_body` would correctly stop `repeatUntil`'s own loop, achieving the right *observable* effect even though it's arrived at differently than a normal loop-type `break`). This proposal does not yet specify the general algorithm for detecting this nesting case, computing which enclosing construct (native loop vs. loop-type block) is truly nearest when both are candidates, or handling further nesting (conditional-type inside conditional-type inside loop-type, etc.).
+- **Synthetic label collision and naming.** The conditional-type call site may need to synthesize a label on an enclosing `for`/`switch`/`select` that the user did not label themselves. This proposal assumes such labels can be generated with the same collision-free numbering scheme already used for `_xgo_continue_N`, but does not specify whether the synthetic label is inserted once (and reused if multiple conditional-type blocks inside the same loop need to target it) or generated freshly per use site.
+- **Panics and `recover` inside a control-flow-enabled block.** Unchanged from earlier drafts: the status-code protocol only intercepts `break`/`continue`/`return`; a `panic` propagates as an ordinary Go panic. Left to the runtime-support-package design.
+- **Should `return v1, v2, ...` avoid boxing when `foo` has named results?** Unchanged from earlier drafts — still open, applies identically to both loop-type and conditional-type.
