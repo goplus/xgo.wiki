@@ -63,7 +63,7 @@ Four different commands appear here: `onStart`, `repeatUntil`, `when`, and `forE
 | **Conditional-type** | `func() int`, command returns `int` | must start with `__xgo_cond_` | the loop **lexically enclosing the whole command call** (not the command itself) | the enclosing XGo function (e.g. `foo`) | `when` |
 | **Loop-type** | `func() int`, command returns `int` | must start with `__xgo_loop_` | **the command's own loop** | the enclosing XGo function (e.g. `foo`) | `repeatUntil`, `times`, `forEver` |
 
-The dividing line between function-type and the other two is whether the block's entire lifetime is nested inside the command's own call (synchronous), or the block is handed off to run later as an event callback (deferred). See [What Determines Function-Type vs. the Other Two](#what-determines-function-type-vs-the-other-two) below.
+The dividing line between function-type and the other two is whether the block's entire lifetime is nested inside the command's own call (synchronous), or the block is handed off to run later as an event callback (deferred). See What Determines Function-Type vs. the Other Two below.
 
 The dividing line between conditional-type and loop-type is different: **both take `func() int`, and the compiler cannot tell them apart from the signature's shape alone**, since `func() int` is `func() int` either way. So this proposal additionally requires the body parameter's name to declare which of the two the command author means: `__xgo_loop_`-prefixed for loop-type, `__xgo_cond_`-prefixed for conditional-type. This is a real, compiler-checked requirement — not documentation-only convention — because it is the only signal that determines how `break`/`continue` inside the block are compiled.
 
