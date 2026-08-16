@@ -152,7 +152,7 @@ for v in [1, 2, 3] {
 	echo v             // element, not index
 }
 
-for k, v in m {
+for k, v in {"a": 1, "b": 2} {
 	echo k, v          // key, value
 }
 
@@ -160,6 +160,7 @@ for c in "héllo" {
 	echo c             // rune, not byte index
 }
 
+ch := ... // ch is a channel
 for v in ch {
 	echo v
 }
@@ -193,7 +194,7 @@ for v in :10 {
 	echo v             // 0, 1, ..., 9 (start defaults to 0)
 }
 
-for v in 0:10:2 {
+for v in :10:2 {
 	echo v             // 0, 2, 4, 6, 8
 }
 
@@ -245,7 +246,8 @@ func (t *Tree) XGo_Enum() func(func(int) bool) {
 	}
 }
 
-var tree Tree
+tree := new(Tree)
+...
 for v in tree {
 	echo v
 }
@@ -268,7 +270,8 @@ func (m *OrderedMap) XGo_Enum() func(func(string, int) bool) {
 	}
 }
 
-var om OrderedMap
+om := new(OrderedMap)
+...
 for k, v in om {
 	echo k, v
 }
