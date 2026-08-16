@@ -34,7 +34,7 @@ IdentifierList = identifier | identifier "," identifier .
 
 Two forms are supported:
 
-```xgo
+```go
 for v in expr { ... }     // binds the value
 for k, v in expr { ... }  // binds the key/index and the value
 ```
@@ -89,7 +89,7 @@ For every category, a single bound variable in `for..in` takes the value compone
 
 `for..range` keeps Go's index/key-first binding; `for..in` binds the value directly when only one variable is given.
 
-```xgo
+```go
 for i, v := range [1, 2, 3] {
 	echo i, v          // index, element
 }
@@ -124,7 +124,7 @@ for v in ch {
 
 `RangeExpr` (`start:end:step`) is XGo-native and has no Go equivalent. Both `for..range` and `for..in` iterate it the same way, producing successive values from `start` (default `0`) up to but excluding `end`, advancing by `step` (default `1`, must not be `0`; a negative `step` counts down).
 
-```xgo
+```go
 for v in 1:10 {
 	echo v             // 1, 2, ..., 9
 }
@@ -148,7 +148,7 @@ for v := range 10:0:-1 {
 
 Behaves exactly like Go's range-over-func; `for..in` follows the general rule of binding the value component and discarding the key, if any, when only one variable is given.
 
-```xgo
+```go
 for v in Seq {          // Seq: func(yield func(int) bool)
 	echo v
 }
@@ -168,7 +168,7 @@ A zero-value iterator (`func(yield func() bool)`) has nothing to bind and suppor
 
 Any type with an `XGo_Enum() F` method is rangeable as if the expression were `expr.XGo_Enum()` itself — both `for..range` and `for..in` apply the rules for whichever `func` signature `F` is.
 
-```xgo
+```go
 type Tree struct {
 	// ...
 }
@@ -192,7 +192,7 @@ for v := range tree {   // for..range works the same way
 
 A two-value `XGo_Enum` follows the same two-value rules as §4.4:
 
-```xgo
+```go
 type OrderedMap struct {
 	// ...
 }
