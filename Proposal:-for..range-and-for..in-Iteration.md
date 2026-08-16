@@ -3,8 +3,9 @@
 XGo inherits Go's `for..range` statement unchanged and adds a second iteration
 form, `for..in`, as syntactic sugar for value-oriented iteration. Both forms
 operate over the same set of iterable expressions: integers, arrays, slices,
-strings, maps, channels, iterator functions (range-over-func), and any object
-type that exposes an `XGo_Enum` method returning an iterator function.
+strings, maps, channels, range expressions (`start:end:step`), iterator
+functions (range-over-func), and any object type that exposes an `XGo_Enum`
+method returning an iterator function.
 
 `for..in` differs from `for..range` in one key respect: when a single
 variable is bound, `for..range` binds the **key** (Go's existing rule), while
@@ -74,22 +75,39 @@ that should not be used may be written as `_`, per normal XGo/Go rules.
 
 1. `int` — same as Go's range-over-int.
 2. `array`, `slice`, `string`, `map`, `chan` — same as Go.
-3. `func` matching one of Go's range-over-func iterator signatures:
+3. `RangeExpr`, written `start:end` or `start:end:step` — an XGo-native
+   numeric range, independent of any variable's type.
+4. `func` matching one of Go's range-over-func iterator signatures:
    - `func(yield func() bool)`
    - `func(yield func(V) bool)`
    - `func(yield func(K, V) bool)`
-4. Any type `T` (or `*T`) with a method `XGo_Enum() F`, where `F` is one of
+5. Any type `T` (or `*T`) with a method `XGo_Enum() F`, where `F` is one of
    the three iterator function types listed above. `XGo_Enum` takes no
    parameters and returns exactly one value.
 
-For case 4, the compiler rewrites the range/in clause to iterate over
+For case 5, the compiler rewrites the range/in clause to iterate over
 `expr.XGo_Enum()` instead of `expr` directly, then applies the rules for
-case 3. This rewrite applies uniformly to both `for..range` and `for..in`.
+case 4. This rewrite applies uniformly to both `for..range` and `for..in`.
 
 Resolution order: the compiler first checks whether `expr`'s type is a
-built-in rangeable kind (int, array, slice, string, map, chan, func). If not,
-it looks for an `XGo_Enum() F` method on the type or its pointer type. If
-neither applies, the expression is not rangeable and compilation fails.
+built-in rangeable kind (int, array, slice, string, map, chan, func) or a
+`RangeExpr`. If not, it looks for an `XGo_Enum() F` method on the type or
+its pointer type. If neither applies, the expression is not rangeable and
+compilation fails.
+
+### 2.1 `RangeExpr`
+
+```ebnf
+RangeExpr = Expression ":" Expression [ ":" Expression ] .
+```
+
+`start:end` produces the half-open sequence `start, start+1, ..., end-1`.
+`start:end:step` produces `start, start+step, start+2*step, ...` while the
+value remains less than `end` (for positive `step`) or greater than `end`
+(for negative `step`). `step` defaults to `1` and must not be `0`. `start`
+and `end` may be any expression of a common integer type; `RangeExpr` itself
+is not a value and may only appear directly as the `expr` in a `range` or
+`in` clause.
 
 ## 3. Semantics by Category
 
@@ -103,6 +121,7 @@ terms of the values Go's own range clause would produce for the same `expr`.
 | `string`                           | byte index, rune     | the rune                | byte index, rune             |
 | `map`                              | key, value           | the value               | key, value                   |
 | `chan`                             | value only           | the value               | invalid (only one value)   |
+| `RangeExpr` (`start:end:step`)     | n/a (XGo-only)      | successive stepped value | invalid (only one value) |
 | `func(yield func() bool)`          | (none)              | invalid (no value)     | invalid (no value)          |
 | `func(yield func(V) bool)`         | value only           | the value               | invalid (only one value)   |
 | `func(yield func(K, V) bool)`      | key, value           | the value (key discarded) | key, value                |
@@ -112,26 +131,29 @@ The rule is uniform: for any category that yields two components, `for v in
 expr` binds the **second** (value) component and discards the first; `for k,
 v in expr` binds both, in the same order Go's range would.
 
-For categories that yield a single component (`int`, `chan`,
+For categories that yield a single component (`int`, `chan`, `RangeExpr`,
 `func(yield func(V) bool)`), that single component is treated as the value
 and bound directly by `for v in expr`; `for k, v in expr` is a compile error
 since there is no second component to bind.
 
 ## 4. Desugaring
 
-`for..in` compiles to a standard Go `RangeStmt`. The transformation is:
+`for..in` compiles to a standard Go `RangeStmt` wherever Go has a native
+range-over-X form; `RangeExpr` has no Go equivalent and always compiles to a
+C-style `for` loop. The general transformation is:
 
-- `for v in expr { body }` → `for <key> = := range expr { body }`, where
+- `for v in expr { body }` → `for <key> := range expr { body }`, where
   `<key>` is `_` if the category yields two components, or `v` itself if the
   category yields only one component (in which case there is no discard).
 - `for k, v in expr { body }` → `for k, v := range expr { body }`.
 - If `expr`'s type has `XGo_Enum() F` and is not itself a built-in rangeable
   kind, `expr` is first replaced with `expr.XGo_Enum()`.
 
-### 4.1 Slice / array
+### 4.1 Array, slice, string, map, chan (Go's classic range types)
 
-XGo's `[1, 2, 3]` slice literal is a valid `expr` for both forms. `for..range`
-keeps Go's index-first binding; `for..in` binds the value directly:
+These five categories share Go's native `RangeStmt`; only the binding of a
+lone variable changes. XGo's `[1, 2, 3]` slice literal is a valid `expr` for
+both forms.
 
 ```xgo
 for i, v := range [1, 2, 3] {
@@ -149,31 +171,29 @@ for i, v := range []int{1, 2, 3} {
 for v in [1, 2, 3] {
 	echo v
 }
-```
 
-```go
-for _, v := range []int{1, 2, 3} {
-	println(v)
-}
-```
-
-```xgo
 for i, v in [1, 2, 3] {
 	echo i, v
 }
 ```
 
 ```go
+for _, v := range []int{1, 2, 3} {
+	println(v)
+}
+
 for i, v := range []int{1, 2, 3} {
 	println(i, v)
 }
 ```
 
-### 4.2 Map
-
 ```xgo
 for v in m {
 	echo v
+}
+
+for k, v in m {
+	echo k, v
 }
 ```
 
@@ -181,21 +201,11 @@ for v in m {
 for _, v := range m {
 	println(v)
 }
-```
 
-```xgo
-for k, v in m {
-	echo k, v
-}
-```
-
-```go
 for k, v := range m {
 	println(k, v)
 }
 ```
-
-### 4.3 String
 
 ```xgo
 for c in "héllo" {
@@ -208,24 +218,6 @@ for _, c := range "héllo" {
 	println(c)
 }
 ```
-
-### 4.4 int
-
-```xgo
-for i in 5 {
-	echo i
-}
-```
-
-```go
-for i := range 5 {
-	println(i)
-}
-```
-
-`for k, v in 5` is a compile error: range-over-int produces only one value.
-
-### 4.5 chan
 
 ```xgo
 for v in ch {
@@ -242,7 +234,67 @@ for v := range ch {
 `for k, v in ch` is a compile error: range-over-chan produces only one
 value.
 
-### 4.6 func (range-over-func)
+### 4.2 int
+
+```xgo
+for i in 5 {
+	echo i
+}
+```
+
+```go
+for i := range 5 {
+	println(i)
+}
+```
+
+`for k, v in 5` is a compile error: range-over-int produces only one value.
+
+### 4.3 RangeExpr
+
+`RangeExpr` has no Go range equivalent; both `for..range` and `for..in`
+desugar it to a C-style `for` loop.
+
+```xgo
+for v in 1:10 {
+	echo v
+}
+```
+
+```go
+for v := 1; v < 10; v++ {
+	println(v)
+}
+```
+
+```xgo
+for v in 0:10:2 {
+	echo v
+}
+```
+
+```go
+for v := 0; v < 10; v += 2 {
+	println(v)
+}
+```
+
+```xgo
+for v := range 10:0:-1 {
+	echo v
+}
+```
+
+```go
+for v := 10; v > 0; v += -1 {
+	println(v)
+}
+```
+
+`for k, v in 1:10:2` is a compile error: `RangeExpr` produces only one
+value.
+
+### 4.4 func (range-over-func)
 
 Single-value iterator:
 
@@ -303,7 +355,7 @@ Zero-value iterator (`func(yield func() bool)`) supports only `for..range`;
 `for v in ...` and `for k, v in ...` are compile errors since there is no
 value to bind.
 
-### 4.7 Object with `XGo_Enum()`
+### 4.5 Object with `XGo_Enum()`
 
 ```xgo
 type Tree struct {
@@ -367,48 +419,23 @@ for k, v := range om.XGo_Enum() {
 }
 ```
 
-## 5. AST Changes
-
-`ast.RangeStmt` gains a field marking the `in` keyword's position; the
-statement is a `for..in` statement when this field is set, and a
-`for..range` statement otherwise:
-
-```go
-type RangeStmt struct {
-	For        token.Pos
-	Key, Value Expr        // Key is nil in single-variable for..in form
-	TokPos     token.Pos
-	Tok        token.Token // ILLEGAL, ASSIGN, DEFINE; always DEFINE when In != token.NoPos
-	Range      token.Pos   // position of "range" keyword; token.NoPos for for..in
-	In         token.Pos   // position of "in" keyword; token.NoPos for for..range
-	X          Expr
-	Body       *BlockStmt
-}
-```
-
-For `for v in expr`, the parser sets `Value` to the identifier `v` and
-leaves `Key` nil, regardless of whether the target category ultimately
-discards a component; the compiler resolves which underlying Go range
-variable (`_` or the bound identifier) corresponds to the discarded
-component during code generation, based on the resolved type of `expr`.
-
-The `XGo_Enum()` rewrite is applied during type-checking, once the type of
-`X` is known: if `X`'s type is not a built-in rangeable kind and a matching
-`XGo_Enum() F` method is found, `X` is replaced with a call expression
-`X.XGo_Enum()` before range/in code generation proceeds.
-
-## 6. Restrictions
+## 5. Restrictions
 
 - `for..in` never takes an assignment form; only new variables may be
   declared. Code that needs to write into existing variables must use
   `for..range`.
 - `for k, v in expr` requires `expr`'s iteration protocol to produce two
   components (array, slice, string, map, `func(yield func(K, V) bool)`, or
-  an `XGo_Enum()` returning one of these). Applying it to `int`, `chan`, or
-  `func(yield func(V) bool)` is a compile error.
+  an `XGo_Enum()` returning one of these). Applying it to `int`, `chan`,
+  `RangeExpr`, or `func(yield func(V) bool)` is a compile error.
 - `for v in expr` requires at least one produced component. Applying it to
   `func(yield func() bool)` (or an `XGo_Enum()` returning that type) is a
   compile error; use `for range expr` instead.
+- `RangeExpr`'s `step`, if present, must not be `0`; a literal `0` step is a
+  compile error, and a non-constant `0` step is a runtime error.
+  `RangeExpr` may only appear directly as the `expr` of a `range` or `in`
+  clause — it is not a first-class value and cannot be assigned, passed, or
+  stored.
 - `XGo_Enum` must take no parameters and return exactly one value, whose
   type is one of the three range-over-func signatures. A method named
   `XGo_Enum` with any other signature does not satisfy the protocol, and
@@ -417,7 +444,7 @@ The `XGo_Enum()` rewrite is applied during type-checking, once the type of
   through a value of type `T` only if that value is addressable, exactly as
   for any other pointer-receiver method.
 
-## 7. Grammar Summary
+## 6. Grammar Summary
 
 ```ebnf
 ForStmt        = "for" ( Condition | ForClause | RangeStmt | ForInStmt ) Block .
@@ -425,5 +452,6 @@ ForStmt        = "for" ( Condition | ForClause | RangeStmt | ForInStmt ) Block .
 RangeStmt      = [ ExpressionList "=" | IdentifierList ":=" ] "range" Expression .
 ForInStmt      = IdentifierList "in" Expression .
 
+RangeExpr      = Expression ":" Expression [ ":" Expression ] .
 IdentifierList = identifier | identifier "," identifier .
 ```
