@@ -130,9 +130,24 @@ since there is no second component to bind.
 
 ### 4.1 Slice / array
 
+XGo's `[1, 2, 3]` slice literal is a valid `expr` for both forms. `for..range`
+keeps Go's index-first binding; `for..in` binds the value directly:
+
+```xgo
+for i, v := range [1, 2, 3] {
+	echo i, v
+}
+```
+
+```go
+for i, v := range []int{1, 2, 3} {
+	println(i, v)
+}
+```
+
 ```xgo
 for v in [1, 2, 3] {
-	println(v)
+	echo v
 }
 ```
 
@@ -144,7 +159,7 @@ for _, v := range []int{1, 2, 3} {
 
 ```xgo
 for i, v in [1, 2, 3] {
-	println(i, v)
+	echo i, v
 }
 ```
 
@@ -158,7 +173,7 @@ for i, v := range []int{1, 2, 3} {
 
 ```xgo
 for v in m {
-	println(v)
+	echo v
 }
 ```
 
@@ -170,7 +185,7 @@ for _, v := range m {
 
 ```xgo
 for k, v in m {
-	println(k, v)
+	echo k, v
 }
 ```
 
@@ -184,7 +199,7 @@ for k, v := range m {
 
 ```xgo
 for c in "héllo" {
-	println(c)
+	echo c
 }
 ```
 
@@ -198,7 +213,7 @@ for _, c := range "héllo" {
 
 ```xgo
 for i in 5 {
-	println(i)
+	echo i
 }
 ```
 
@@ -214,7 +229,7 @@ for i := range 5 {
 
 ```xgo
 for v in ch {
-	println(v)
+	echo v
 }
 ```
 
@@ -241,7 +256,7 @@ func Seq(yield func(int) bool) {
 }
 
 for v in Seq {
-	println(v)
+	echo v
 }
 ```
 
@@ -260,7 +275,7 @@ func Seq2(yield func(string, int) bool) {
 }
 
 for k, v in Seq2 {
-	println(k, v)
+	echo k, v
 }
 ```
 
@@ -274,7 +289,7 @@ Single-variable `in` over a two-value iterator discards the first component:
 
 ```xgo
 for v in Seq2 {
-	println(v)
+	echo v
 }
 ```
 
@@ -303,7 +318,7 @@ func (t *Tree) XGo_Enum() func(func(int) bool) {
 
 var tree Tree
 for v in tree {
-	println(v)
+	echo v
 }
 ```
 
@@ -317,7 +332,7 @@ The same rewrite applies to `for..range`:
 
 ```xgo
 for v := range tree {
-	println(v)
+	echo v
 }
 ```
 
@@ -342,7 +357,7 @@ func (m *OrderedMap) XGo_Enum() func(func(string, int) bool) {
 
 var om OrderedMap
 for k, v in om {
-	println(k, v)
+	echo k, v
 }
 ```
 
