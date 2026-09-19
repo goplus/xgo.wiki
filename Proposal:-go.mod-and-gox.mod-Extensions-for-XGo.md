@@ -25,13 +25,25 @@ Without these extensions, a build tool has to guess. It cannot tell from `go.mod
 
 The regular `go` directive keeps its meaning: it states the Go language version. To select a compiler other than the official one, add a trailing comment naming the compiler and its version.
 
-For LLGo:
+The general form is a trailing comment on the `go` line, naming the compiler and its own version:
+
+```
+go <go-version> // llgo <llgo-version>
+```
+
+or:
+
+```
+go <go-version> // tinygo <tinygo-version>
+```
+
+For example, with LLGo:
 
 ```
 go 1.24 // llgo 0.11
 ```
 
-For TinyGo:
+And with TinyGo:
 
 ```
 go 1.24 // tinygo 0.35
@@ -59,7 +71,7 @@ mymodule/
 
 **Why `gox.mod` and not `xgo.mod`?** The standard file suffix for classfiles is `.gox`, not `.xgo`. The name `gox.mod` therefore says "this is a class framework extension", which is narrower than "this is an XGo extension". Using `xgo.mod` would suggest a general XGo configuration file, which is not what it is.
 
-The content of `gox.mod` is outside the scope of this proposal; see [`doc/gox.mod.md`](doc/gox.mod.md) for the details. Here it matters only that its presence identifies the module as a class framework.
+The content of `gox.mod` is outside the scope of this proposal; see [`gox.mod.md`](gox.mod.md) for the details. Here it matters only that its presence identifies the module as a class framework.
 
 ### 3. The `//xgo:class` marker on `require`
 
@@ -126,8 +138,8 @@ The `cobra` module itself would ship both `go.mod` and `gox.mod`, and the projec
 
 | Where | Form | Meaning |
 | --- | --- | --- |
-| `go.mod`, `go` directive | `go <version>` | Official Go compiler (default) |
-| `go.mod`, `go` directive | `go <version> // llgo <llgo-version>` | Build with LLGo |
-| `go.mod`, `go` directive | `go <version> // tinygo <tinygo-version>` | Build with TinyGo |
+| `go.mod`, `go` directive | `go <go-version>` | Official Go compiler (default) |
+| `go.mod`, `go` directive | `go <go-version> // llgo <llgo-version>` | Build with LLGo |
+| `go.mod`, `go` directive | `go <go-version> // tinygo <tinygo-version>` | Build with TinyGo |
 | module root | `gox.mod` next to `go.mod` | This module is a class framework |
 | `go.mod`, `require` | `require <module-path> <version> //xgo:class` | This dependency contains a class framework |
