@@ -40,7 +40,7 @@ go <go-version> // tinygo <tinygo-version>
 For example, with LLGo:
 
 ```
-go 1.24 // llgo 0.11
+go 1.24 // llgo 1.0
 ```
 
 And with TinyGo:
@@ -114,7 +114,7 @@ An XGo command-line App project that is also built with LLGo would have a `go.mo
 ```
 module example.com/myapp
 
-go 1.24 // llgo 0.11
+go 1.24 // llgo 1.0
 
 require github.com/goplus/cobra vX.Y.Z //xgo:class
 ```
